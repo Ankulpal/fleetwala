@@ -1,22 +1,16 @@
-# FleetWala — Test Results (FW-P15 Updated)
+# FleetWala — Test Results Summary (FW-P16)
 
-**Date:** 2026-12-30  
-**Environment:** Windows PowerShell 5.1, Docker `29.10.2`, local Supabase PostgreSQL `17.12.0.012` (`127.0.0.1:54322`), Node `v22.24.0`, Flutter `3.47+`.
-
-| Suite | Target / Evidence | Passed | Failed | Skipped | Status |
-|---|---|---|---|---|---|
-| Backend Unit + Billing + **Postgres Test #4** | `@workspace/api-server` `pnpm run test` (`DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres`) | **12** | **0** | **0** | **PASS (100%)** |
-| Backend Production Build & Smoke Check | `dist/index.mjs` (`1.9mb`), `:5098` & `:5099` (`healthz`, `billing/status`, `checkout 403`) | 3 | 0 | 0 | **PASS** |
-| Web Typecheck & Unit/RLS Tests | `@workspace/fleetwala` (`tsc --noEmit` + `tsx --test`, incl. test #9 `FW-BUG-009`) | **134** | **0** | **0** | **PASS (100%)** |
-| FW-BUG-009 Build Guard Rejection | `vite build` with `VITE_API_BASE_URL=http://localhost:5000` | 1 | 0 | 0 | **PASS** (exit `1`, `[FW-BUILD-GUARD]`) |
-| Clean Production Web Build | `vite build` w/ hosted env vars (`https://api.fleetwala.app`, `VITE_ISOLATED_LOCAL_ONLY=false`) | 1 | 0 | 0 | **PASS** (0 localhost matches, 1 `api.fleetwala.app`) |
-| Migration `035` Isolated Local Apply | `supabase/migrations/035_android_worker_sessions.sql` | 1 | 0 | 0 | **PASS (`EXIT=0`)** |
-| Migration `036` Apply + Idempotency + SQL Test | `036_production_hardening_payments_off_and_workflows.sql` + `tests/036_production_hardening.sql` | 3 | 0 | 0 | **PASS (`EXIT=0` x3)** |
-| **14-Step Cross-Platform E2E (Local)** | `scripts/verify-fw-p15-e2e.mjs` (Auth, Mobile Guard, Profile, Verify, Job, Approve, Discover, PDF Upload, Apply, Dup Guard, Signed Resume URL, Note, Shortlist, Interview Schedule/Reschedule/Accept, Chat, Hire, Admin Analytics, Payments API+DB) | **14** | **0** | **0** | **PASS (`E2E_EXIT=0`)** |
-| **Post-Restart Persistence Check** | Restarted API server + `docker restart supabase_db_local-supabase`, ran `--verify-only` | 1 | 0 | 0 | **PASS (`VERIFY_EXIT=0`)** |
-| Browser Visual Verification | `http://127.0.0.1:5196/employer` & `/admin` (`768 / 1280 / 1440px`) | 7 | 0 | 0 | **PASS** (0 console errors) |
-| Live Figma MCP Audit | `vFGnheabQSBgC9GSLDgp7E` (`2:2`, `2:8`), `8k4ioC6xQ1jA6XYDfrYqTK` (`1:7`, `10:3`) | 4 | 0 | 0 | **PASS** (3 intentional deltas documented) |
-| Android Widget & Preview Tests | `widget_test.dart` (`320–430px`) + `preview_test.dart` | 8 | 0 | 0 | **PASS** (re-running post RPC param fix) |
-| Android Signed Build (`1.0.3+4`) | `FleetWala-1.0.3.apk` (53.2 MB) & `FleetWala-1.0.3.aab` (52.5 MB) — *needs rebuild for `FW-BUG-012`/`014` RPC param fixes* | 2 | 0 | 0 | **PARTIAL (rebuild recommended)** |
-| Physical Android Device (`adb devices`) | `adb.exe devices -l` | 0 | 0 | 0 | **NOT TESTED (no phone connected)** |
-| Hosted Migration `035`/`036` & Live SMS | `jigbzsaaowtyaqhreplg` / `+91XXXXXX3186` | 0 | 0 | 0 | **NOT TESTED (founder approval required)** |
+| Suite | Environment | Result | Evidence |
+|---|---|---|---|
+| Backend API (`@workspace/api-server`) | Local PG17 (`127.0.0.1:54322`) | **PASS (12/12, 0 skipped)** | `typecheck` + `test` + `build` (`dist/index.mjs 1.9mb`) |
+| Web Frontend (`@workspace/fleetwala`) | Isolated + Local PG17 | **PASS (135/135, 0 failed)** | `typecheck` + `test` + clean Vite build (`0` localhost leaks) |
+| Migration Rehearsal (`035`–`037`) | Restored hosted copy (`fw_restore_rehearsal`) | **PASS** | `REHEARSAL_FULL_PASS`, 100% row counts preserved |
+| Hosted Migration Sync (`001`–`040`) | Hosted Supabase `jigbzsaaowtyaqhreplg` | **PASS** | `supabase migration list` matched `001`–`040`; anon probes `200/401/401/404` |
+| Extended FW-P16 E2E (`verify-fw-p16-e2e.mjs`) | Local PG17 + API `:5098` | **PASS (`E2E_EXIT=0`, `VERIFY_EXIT=0`)** | 2 managers (invite link security), cross-company isolation, reject/resubmit/approve/pause/resume, resume signed URL, dup idempotency, shortlist, interview, chat, block, 6-arg report, ticket+reply, hire, withdrawal, self-deletion, outside-app anon deletion, `PAYMENTS_DISABLED` |
+| Flutter Analyze & Widget Tests (`1.0.4+5`) | Windows host | **PASS (7/7, 0 errors)** | `320/360/390/412/430px` + `preview_test.dart` (3 upstream SDK infos only) |
+| Signed APK / AAB Verification (`1.0.4+5`) | `apksigner` / `aapt2` / byte scan | **PASS** | Scheme v2 `true`, `com.fleetwala.seeker`, `versionCode=5`, `INTERNET` only, 0 secret/localhost leaks |
+| Live Vercel HTTPS (`fleetwala.app`) | External HTTPS | **PASS** | All 13 routes `200 OK`; APK `200 OK`, `56,026,675` B, `application/vnd.android.package-archive` |
+| Live Render HTTPS (`api.fleetwala.app`) | External HTTPS | **PASS** | `/api/healthz` `200` (`commit: "3a8e8d4"`, `paymentsEnabled: false`), `/api/auth/capabilities` `200`, `/api/billing/status` `200`, `POST /api/payments/checkout` `403` |
+| Live Browser Responsive Verification | `browser` subagent | **IN PROGRESS** | Checking `360/768/1280/1440px` across `/download`, `/login`, `/signup`, policies & redirects |
+| Physical Android Device Test | ADB | **`NOT TESTED`** | `adb devices` returned empty |
+| Live ConnectOTP SMS Receipt | Live provider | **`NOT TESTED`** | No local `sk_live_` key; dashboard check required |

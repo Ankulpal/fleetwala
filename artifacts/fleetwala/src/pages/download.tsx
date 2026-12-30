@@ -42,7 +42,7 @@ const DEFAULT_MANIFEST: PilotManifest = {
   sizeLabel: 'Pending upload',
   buildDate: '2026-12-30',
   minAndroid: 'Android 7.0+ (API 24+)',
-  sha256: 'PENDING_BUILD',
+  sha256: 'Loading checksum…',
   publisher: 'FleetWala (Founder: Ankul Pal, India)',
   changelog: [
     'Bilingual EN/HI Privacy, Terms, Refund, Delete Account, Support & Community Guidelines in-app.',
@@ -95,11 +95,12 @@ export function DownloadPage() {
             <LanguageSwitch />
             <Link
               href="/login"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dce3ed] bg-white px-3 text-xs font-semibold text-[#14223d] hover:bg-[#f2f5f9] whitespace-nowrap"
+              className="inline-flex h-8 sm:h-9 items-center gap-1 rounded-lg border border-[#dce3ed] bg-white px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold text-[#14223d] hover:bg-[#f2f5f9] whitespace-nowrap shrink-0"
               data-testid="link-download-employer-login"
             >
-              <Building2 className="h-3.5 w-3.5" />
-              <span>{lang === 'hi' ? 'Employer लॉगिन' : 'Employer Login'}</span>
+              <Building2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{lang === 'hi' ? 'Employer लॉगिन' : 'Employer Login'}</span>
+              <span className="sm:hidden">{lang === 'hi' ? 'लॉगिन' : 'Login'}</span>
             </Link>
           </div>
         </div>
@@ -243,7 +244,7 @@ export function DownloadPage() {
               <Lock className="h-4 w-4 text-[#14223d]" />
               {lang === 'hi' ? 'सुरक्षा सत्यापन — SHA-256 चेकसम' : 'File Integrity — SHA-256 Checksum'}
             </h2>
-            {manifest.sha256 !== 'PENDING_BUILD' && (
+            {manifest.sha256 && manifest.sha256.length === 64 && (
               <Button variant="outline" size="sm" onClick={copyChecksum} className="h-8 text-xs gap-1.5">
                 <Copy className="h-3.5 w-3.5" />
                 {lang === 'hi' ? 'कॉपी करें' : 'Copy SHA-256'}

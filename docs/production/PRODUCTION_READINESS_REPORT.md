@@ -1,20 +1,16 @@
-# FleetWala — Production Readiness Report (FW-P15)
+# FleetWala — Production Readiness Report (FW-P16 Online Pilot)
 
-**Date:** 2026-12-30  
-**Founder:** Ankul Pal  
-**Final Decision:** **HOLD (Public Commercial Launch)** / **READY (Private Staging, Hosted Migration Approval & USB Phone Testing)**
+**Founder:** Ankul Pal | **Market:** India | **Date:** 2026-12-30  
+**Commit:** `3a8e8d4` (+ 360px `/download` polish) on `origin/fleetwala-v2-delivery-rebuild`
 
-## Major FW-P15 Milestones Proven
-- **Backend PostgreSQL Test #4 PASSED:** `@workspace/api-server` is now **12/12 PASS (0 failed, 0 skipped)**!
-- **Migrations `035` & `036` Proven Locally:** Both applied cleanly (`EXIT=0`), `036` idempotency verified, zero data loss, and 2 real SQL/Storage bugs caught & fixed (`FW-BUG-012` 6-arg `report_entity`, `FW-BUG-013` `SECURITY DEFINER` `can_employer_read_worker_document`).
-- **Real 14-Step Cross-Platform E2E + Service Restart Persistence PASSED:** `E2E_EXIT=0` & `VERIFY_EXIT=0` after restarting BOTH the API server AND `supabase_db_local-supabase`.
-- **Payments Disabled Verified Across All 3 Layers:** API `GET /api/billing/status` (`free_access`), `POST /api/payments/checkout` (`403 PAYMENTS_DISABLED`), UI (`Free Launch Access`), DB trigger (`PAYMENTS_DISABLED`, `42501`).
-- **`FW-BUG-009` Permanently Fixed:** `[FW-BUILD-GUARD]` blocked `localhost:5000`; clean production web build produced **0 localhost leaks** and embedded `https://api.fleetwala.app`.
-- **Live Figma MCP Verified:** Authenticated as `Ankul Pal`; inspected screenshots of all 3 official Figma designs (`2:2`, `2:8`, `1:7`, `10:3`).
-- **Production Domains Verified:** `fleetwala.app` (Vercel `200`), `www.fleetwala.app` (`308` redirect), `api.fleetwala.app` (Render CNAME). Removed unowned `staging.fleetwala.com` from `.env.example`.
+## Infrastructure & Data Ownership
+- **Database, Auth & Private Storage:** Hosted Supabase (`jigbzsaaowtyaqhreplg`, PG 17.12, `ap-northeast-1`), migrations **`001`–`040` ALL SYNCED** (backed up at `hosted-backups/jigbzsaaowtyaqhreplg/pre-fw-p16`, restore-rehearsed cleanly).
+- **Web Frontend & Pilot APK:** Vercel (`fleetwala1`, `https://fleetwala.app`). All 13 live routes return `HTTP 200`, signed APK `56,026,675` B serves with `application/vnd.android.package-archive`.
+- **Backend API:** Render (`fleetwala`, `https://api.fleetwala.app`), `GET /api/healthz` `200 OK` (`commit: "3a8e8d4"`, `paymentsEnabled: false`), `POST /api/payments/checkout` `403 PAYMENTS_DISABLED`.
 
-## Remaining Blockers Before Public Launch (`HOLD`)
-1. **Physical Android device testing** (`adb devices` empty — no phone attached; rebuild `1.0.3+4` APK via hardened `build-release.ps1` to pick up `FW-BUG-012`/`014` RPC param fixes first).
-2. **Apply migrations `035` & `036` to hosted Supabase** (`jigbzsaaowtyaqhreplg`) following the backup/restore/rollback plan in `DATABASE_STATUS.md` (requires founder approval).
-3. **External provider credentials:** Custom SMTP (`SMTP_HOST/USER/PASS`), Firebase FCM (`google-services.json` + server creds), ConnectOTP paid SMS credit pack + DLT header, and 1 owner OTP test on `+91XXXXXX3186`.
-4. **Render API stability:** `api.fleetwala.app` returned `429` / cold-start timeout during read-only probes (Render free plan sleeps when idle — consider always-on tier before public traffic).
+## Three Separate Go/Hold Decisions
+| Gate | Decision | Rationale |
+|---|---|---|
+| **1. Controlled Pilot (2–3 hiring managers + friends w/ Google/Email)** | **GO (with Vercel plan check)** | Live web, API, DB (`001`–`040`), single-use team invite links, mandatory mobile guard, `PAYMENTS_ENABLED=false`, EN/HI policies, outside-app deletion, and signed `1.0.4+5` APK are all live and verified. Note: verify Vercel plan eligibility (Hobby forbids commercial use) and SMS live credit balance before onboarding managers requiring SMS OTP. |
+| **2. Public APK Promotion** | **HOLD** | Physical Android device end-to-end verification is **`NOT TESTED`** (no USB phone attached), and live **ConnectOTP SMS delivery** is **`NOT TESTED`** in FW-P16 (trial expiry / balance / DLT sender header must be confirmed in ConnectOTP dashboard). |
+| **3. Google Play Store Submission** | **HOLD (Prep Kit Ready)** | Private signed AAB (`40.64 MB`) and complete checklist/listings/Data Safety worksheet are ready in `D:\Downloads\Fleet-Wala-Builder\play-store\`. Pending: physical device test, live SMS verification, final corporate office address & active support mailbox (`support@fleetwala.app`), Play Console screenshots/feature graphic, and 14-day closed test track. |

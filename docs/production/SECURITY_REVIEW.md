@@ -1,19 +1,15 @@
-# FleetWala — Security Review
+# FleetWala — Security & Privacy Review (FW-P16)
 
-**Date:** 2026-12-30  
-**Scope:** Backend API, Supabase SQL migrations (`001`–`036`), Web App (`artifacts/fleetwala`), Android App (`FleetWala-Android`).
-
-## Findings & Mitigations
-| Area | Finding / Control | Status |
-|---|---|---|
-| **Payments Disabled** | `PAYMENTS_ENABLED` defaults to `false`; all `/api/billing/*` & `/api/payments/*` return `403 PAYMENTS_DISABLED`; migration `036` trigger blocks `payment_orders` writes when `billing_settings.enabled=false`. | PASS |
-| **No Hardcoded Secrets / Service Role** | Android `app.json` holds only `VITE_SUPABASE_URL`, `VITE_ENABLE_LIVE`, and `sb_publishable_*`. No `service_role` key anywhere in web or Android client code. | PASS |
-| **Authentication & Fixed OTPs** | Release builds contain zero hardcoded OTPs. `FW_PREVIEW` is strictly isolated to `com.fleetwala.seeker.preview` and excluded from `build-release.ps1`. ConnectOTP hook verifies Standard Webhooks HMAC-SHA256. | PASS |
-| **Employer Mobile Verification** | `ProtectedEmployerRoute`, `login.tsx`, `signup.tsx`, and `callback.tsx` now block ALL unverified employers (including Google OAuth logins) from `/employer/*` routes. | PASS |
-| **Admin Isolation** | Zero public admin registration. Admin access strictly requires `public.admin_principals` allowlist enforced via PostgreSQL RLS. | PASS |
-| **Private Resumes & Storage** | Resumes (`pdf`, `doc`, `docx`, max 5 MB) stored in private `worker-private-documents` bucket; accessed only via `get_applicant_documents` RPC + 120s signed URLs verifying active org ownership. | PASS |
-| **Safe Logging** | OTP values never logged; mobile numbers masked (`+91XXXXXX3186`); Bearer tokens redacted from error logs. | PASS |
-| **API Hardening** | Express 5 with `x-powered-by` off, HSTS in prod, `nosniff`, `DENY` framing, CORS allowlist, `100kb` JSON limit, 120 req/min rate limit. | PASS |
-| **Local Web Build Env Warning (`FW-BUG-009`)** | **FIXED in FW-P15:** `vite.config.ts` ignores `.env.local` on prod `build`, prioritizes `process.env`, and throws `[FW-BUILD-GUARD]` on any `localhost`/`127.0.0.1` URL or `VITE_ISOLATED_LOCAL_ONLY=true`. Verified **0 localhost leaks** in prod bundle. | PASS |
-| **Supabase Security Advisor (hosted)** | `auth_leaked_password_protection` warning noted in Report 29; enable in Supabase Dashboard Auth settings. | PARTIAL |
-| **Pending Migrations** | `035` and `036` are local and verified structurally; apply to hosted DB only after backup & founder approval. | PARTIAL |
+- **Payments Strictly Disabled:** Verified across Render API (`GET /api/billing/status` → `free_access`, `POST /api/payments/checkout` → `403 PAYMENTS_DISABLED`), UI, and PostgreSQL trigger (`trg_enforce_payments_disabled_on_orders`).
+- **Role Isolation & RLS:**
+  - `admin_principals` strictly isolates Admin routes & RPCs; zero public admin registration.
+  - Mandatory `+91` mobile verification enforced on UI and DB for ALL employers (including Google OAuth).
+  - Single-use expiring SHA-256-hashed org-bound invite links (`create_employer_team_invitation_link` / `accept_employer_team_invitation` / `revoke_employer_team_invitation`): blocks owner/admin self-escalation, wrong email, unverified mobile, and token replay. Verified in `FW_P16_FULL_E2E_PASS`.
+  - Cross-company isolation & private resume signed URLs verified (`can_employer_read_worker_document`).
+  - `public_deletion_requests` revokes `SELECT` from `anon` (`401` verified live on hosted Supabase). Outside-app intake masks phone/email identifiers before returning a tracking code (`FW-DEL-...`).
+- **Binary & Build Security:**
+  - `FleetWala-1.0.4-pilot.apk` (`53.43 MB`): Scheme v2 `true`, ONLY `INTERNET` (+ `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`) permissions, zero `localhost`/`127.0.0.1`/`sk_live_`/`sk_test_`/`service_role_key` leaks.
+  - `upload.jks`, `upload.password`, `.env.local`, `hosted-backups/`, and `play-store/` AAB are NOT committed to Git.
+  - Web build `[FW-BUILD-GUARD]` active; `0` localhost leaks in `dist/public`.
+  - Service worker bumped to `fleetwala-static-v3-pilot`, excluding `/download` APKs and all private routes.
+  - `robots.txt` & `sitemap.xml` expose ONLY intended public pages (`/download`, 6 policies); disallow `/admin`, `/employer`, `/auth/`, `/onboarding/`, `/invite/`.

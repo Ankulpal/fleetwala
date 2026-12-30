@@ -1,36 +1,21 @@
-# FleetWala — Production Deployment Guide (FW-P15 Updated)
+# FleetWala — Deployment Guide & Infrastructure Map (FW-P16)
 
-> **Safety:** Do NOT deploy publicly, push to GitHub, or modify live Supabase without separate founder authorization.
+## Actual Verified Infrastructure & Data Ownership
+| Component | Host / Project | What It Stores / Serves |
+|---|---|---|
+| **Database, Auth & Storage** | Hosted Supabase (`jigbzsaaowtyaqhreplg`, PG 17.12, `ap-northeast-1`) | All PostgreSQL records (`001`–`040`), GoTrue Auth users/sessions (Google/Email/Phone), RLS policies, private resumes (`worker-private-documents`), audit logs, team invites, deletion requests. |
+| **Web Frontend & Pilot APK** | Vercel (`fleetwala1`, `https://fleetwala.app`, tracking `fleetwala-v2-delivery-rebuild`) | React/Vite SPA (`/download`, `/login`, `/signup`, `/employer`, `/admin`, `/invite/:token`, all 6 EN/HI public policy pages) + `/downloads/FleetWala-1.0.4-pilot.apk` (`Content-Type: application/vnd.android.package-archive`). **Founder Action:** Verify Vercel plan type (Hobby vs Pro) for commercial/business pilot eligibility! |
+| **Backend API** | Render (`fleetwala`, `srv-dc42ltt9el5s73a24400`, `https://api.fleetwala.app`) | Express 5 API (`/api/healthz`, `/api/auth/capabilities`, `/api/auth/sms-hook`, `/api/billing/status`, `403` payment blocks) + optional `SERVE_STATIC_WEB=true` static fallback if Vercel Hobby proves ineligible. |
+| **Git Remote** | `https://github.com/ankulpal983-arch/fleetwala` (`fleetwala-v2-delivery-rebuild`) | Commit `3a8e8d4` pushed normally (NO force push; NO secrets or private AAB). |
 
-## Verified Production Domain Ownership (FW-P15 DNS Check)
-| Domain | DNS Record | HTTP Check | Owned / Active |
-|---|---|---|---|
-| `fleetwala.app` | `A 216.198.79.1` | `200 Server=Vercel` (`bom1`) | **YES (Vercel Production)** |
-| `www.fleetwala.app` | `CNAME f7bce088b40604ac.vercel-dns-017.com` | `308 Permanent Redirect` → `fleetwala.app` | **YES (Vercel Redirect)** |
-| `api.fleetwala.app` | `CNAME fleetwala.onrender.com` | Render free tier (saw `429` / cold-start timeout in probe) | **YES (Render API)** |
-| `fleetwala.com` | SOA only (not FleetWala hosting) | Do NOT use | **NO — removed from configs** |
-| `staging.fleetwala.com` | No DNS record | Do NOT use | **NO — removed from `.env.example`** |
+## Access Model Enforced (FW-P16)
+- **Employers (`/login`, `/signup`, `/employer`):** Open online for pilot hiring managers. Supports Google & Email/Password. **Mandatory `+91` mobile verification** enforced on UI + DB for ALL employers including Google OAuth. Managers can invite teammates via **single-use, expiring, org-bound links** (`/invite/:token`).
+- **Admin (`/login?next=%2Fadmin`, `/admin`):** Sign-in URL online; dashboard/APIs strictly locked to `public.admin_principals` via RLS. Zero public admin registration.
+- **Job Seekers (Web DISABLED → Android App):** All legacy seeker web routes (`/`, `/welcome`, `/first-launch`, `/worker`, `/jobs`, `/saved`, `/applications`, `/interviews`, `/messages`, `/notifications`, `/profile`, `/settings`, `/onboarding/worker`) redirect to **`/download`**. Service worker cache bumped to `fleetwala-static-v3-pilot` to clear stale caches.
+- **Public Policies (EN & HI, signed-out):** `/privacy`, `/terms`, `/refund-policy`, `/delete-account`, `/community-guidelines`, `/support`.
+- **Payments:** Strictly disabled (`PAYMENTS_ENABLED=false`) on API (`403`), UI, and DB trigger.
 
-## 1. Backend API (Render — `api.fleetwala.app`)
-- Updated `render.yaml` now locks `PAYMENTS_ENABLED: "false"`.
-- Build: `corepack enable && corepack pnpm install --frozen-lockfile && corepack pnpm --filter @workspace/api-server run build`
-- Start: `corepack pnpm --filter @workspace/api-server run start`
-- Verify after deploy: `GET /api/healthz` (`paymentsEnabled: false`), `GET /api/billing/status` (`mode: "free_access"`), `POST /api/payments/checkout` (`403`).
-
-## 2. Frontend Web (Vercel — `fleetwala.app`)
-- `FW-BUG-009` permanently fixed: `vite.config.ts` ignores `.env.local` on production `vite build`, prioritizes `process.env`, defines BOTH `VITE_API_BASE_URL` and `VITE_API_URL`, and throws `[FW-BUILD-GUARD]` if any URL points to `localhost`/`127.0.0.1` or `VITE_ISOLATED_LOCAL_ONLY=true`.
-- Required Vercel Env Vars:
-  - `VITE_SUPABASE_URL=https://jigbzsaaowtyaqhreplg.supabase.co`
-  - `VITE_SUPABASE_PUBLISHABLE_KEY=<sb_publishable_...>`
-  - `VITE_API_BASE_URL=https://api.fleetwala.app`
-  - `VITE_API_URL=https://api.fleetwala.app`
-  - `VITE_ENABLE_LIVE=true`
-  - `VITE_ISOLATED_LOCAL_ONLY=false`
-  - `VITE_PAYMENTS_ENABLED=false`
-
-## 3. Database (Hosted Supabase `jigbzsaaowtyaqhreplg`)
-- Follow the exact backup → restore check → transactional `035`/`036` apply → SQL verification → rollback procedure in `DATABASE_STATUS.md`.
-
-## 4. Android Release (`com.fleetwala.seeker`, v1.0.3+4)
-- `build-release.ps1` now validates `android-tools\app.json` (blocks `localhost`/`127.0.0.1` and `service_role`/`eyJ` keys) and writes versioned outputs (`FleetWala-1.0.3.apk` / `FleetWala-1.0.3.aab`).
-- **Note:** Rebuild APK/AAB via `./build-release.ps1` before final phone testing so the FW-P15 RPC param fixes (`p_worker_note` in `feed.dart`, `p_employer_id`/`p_reported_user_id` in `safety.dart`) are included in the signed binary.
+## Rollback Steps
+1. **Database Lock (Instant, Zero Data Loss):** `UPDATE public.preproduction_access_settings SET restricted_mode = true, updated_at = now() WHERE singleton = true;`
+2. **Web / API Rollback:** Revert to commit `ac32415` on Vercel / Render dashboard (or git revert `3a8e8d4`).
+3. **Database Backup:** Protected dump at `D:\Downloads\Fleet-Wala-Builder\hosted-backups\jigbzsaaowtyaqhreplg\pre-fw-p16\`.
