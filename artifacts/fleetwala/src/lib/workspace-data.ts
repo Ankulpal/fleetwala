@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "./auth-context";
 import { getSupabase } from "./supabase";
+import { ADMIN_BASE, adminPath } from "./routes";
 import {
   getLiveAdminJobs,
   getLiveAdminEmployers,
   getLiveAdminSupportTickets,
+  getLiveEmployerOrg,
   getLiveEmployerJobs,
   getLiveEmployerApplicants,
+  getLiveEmployerInterviews,
 } from "./repo";
 
 export const day = 86400000;
@@ -120,41 +123,69 @@ export function useAdminData() {
     queryKey: ["admin-dashboard", user?.id],
     enabled: !!user && roleStatus.isAdmin,
     queryFn: adminData,
-    staleTime: 20000,
-    refetchInterval: 60000,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+export function useEmployerOrgQuery(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["employer-org", user?.id],
+    enabled: enabled && !!user,
+    queryFn: getLiveEmployerOrg,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+export function useEmployerJobsQuery(orgId: string | undefined, enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["employer-jobs", user?.id, orgId],
+    enabled: enabled && !!user && !!orgId,
+    queryFn: async () => (await getLiveEmployerJobs(orgId)) ?? [],
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+export function useEmployerApplicantsQuery(orgId: string | undefined, enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["employer-applicants", user?.id, orgId],
+    enabled: enabled && !!user && !!orgId,
+    queryFn: async () => (await getLiveEmployerApplicants(orgId)) ?? [],
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+export function useEmployerInterviewsQuery(orgId: string | undefined, enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["employer-interviews", user?.id, orgId],
+    enabled: enabled && !!user && !!orgId,
+    queryFn: async () => (await getLiveEmployerInterviews(orgId)) ?? [],
+    staleTime: 60_000,
     retry: 1,
   });
 }
 export function useSearchIndex(role: "employer" | "admin") {
-  const { roleStatus, user } = useAuth();
+  const { roleStatus } = useAuth();
   const org = roleStatus.employerOrg?.id;
   const { data } = useAdminData();
-  const employer = useQuery({
-    queryKey: ["employer-index", user?.id, org],
-    enabled: role === "employer" && !!user && !!org,
-    queryFn: async () => {
-      const [jobs, apps] = await Promise.all([
-        getLiveEmployerJobs(org),
-        getLiveEmployerApplicants(org),
-      ]);
-      return { jobs: jobs ?? [], apps: apps ?? [] };
-    },
-    staleTime: 30000,
-    refetchInterval: 60000,
-  });
+  const empJobs = useEmployerJobsQuery(org, role === "employer");
+  const empApps = useEmployerApplicantsQuery(org, role === "employer");
   const rows: [string, string][] = [];
-  for (const j of (role === "admin" ? data : employer.data)?.jobs ?? [])
+  for (const j of (role === "admin" ? data?.jobs : empJobs.data) ?? [])
     rows.push([
       j.title + " · " + j.company + " · " + j.city,
-      "/" + role + "/jobs?id=" + j.id,
+      role === "admin" ? adminPath("jobs?id=" + j.id) : "/employer/jobs?id=" + j.id,
     ]);
   if (role === "admin" && data) {
     for (const w of data.seekers)
-      rows.push([w.full_name || "Job seeker", "/admin/seekers?id=" + w.id]);
-    for (const org of data.orgs)
-      rows.push([org.name, "/admin/employers?id=" + org.id]);
+      rows.push([w.full_name || "Job seeker", adminPath("seekers?id=" + w.id)]);
+    for (const o of data.orgs)
+      rows.push([o.name, adminPath("employers?id=" + o.id)]);
   } else
-    for (const a of employer.data?.apps ?? [])
+    for (const a of empApps.data ?? [])
       rows.push([
         a.candidate_code + " · " + a.job_title,
         "/employer/applicants?job=" + a.job_id + "&id=" + a.id,
@@ -165,3 +196,4 @@ export function useSearchIndex(role: "employer" | "admin") {
     priority: data?.reports[0]?.reason_code?.replaceAll("_", " "),
   };
 }
+export { ADMIN_BASE };

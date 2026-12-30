@@ -22,6 +22,7 @@ export const POLICY_EFFECTIVE_DATE = '30 December 2026';
 export const POLICY_EFFECTIVE_DATE_HI = '30 दिसंबर 2026';
 export const PLATFORM_OPERATOR = 'FleetWala (Founder: Ankul Pal, India)';
 export const PLATFORM_SUPPORT_URL = 'https://fleetwala.app/support';
+export const PLATFORM_SUPPORT_EMAIL = 'ankulpal983@gmail.com';
 
 export const REFUND_TEXT_EN =
   'FleetWala does not currently charge candidates or employers to use the platform. There are no paid plans, application fees or job-posting charges during this free launch. If someone requests a payment in FleetWala’s name, please report it through Help & Support. If you believe you were charged by FleetWala in error, contact our verified support channel with the transaction reference. Never share an OTP or PIN. We will investigate and handle any confirmed charge under applicable law.';
@@ -112,7 +113,7 @@ export const POLICY_DOCS: Record<
         {
           heading: '8. Contact & Grievances',
           body: [
-            'To exercise your privacy rights or report a concern, submit a tracked request through fleetwala.app/support or inside the app under Profile → Help & Support. We acknowledge requests promptly and aim to resolve grievances within 30 days.',
+            'To exercise your privacy rights or report a concern, submit a tracked request through fleetwala.app/support, inside the app under Profile → Help & Support, or email ankulpal983@gmail.com. We acknowledge requests promptly and aim to resolve grievances within 30 days.',
           ],
         },
       ],
@@ -177,7 +178,7 @@ export const POLICY_DOCS: Record<
         {
           heading: '7. आपके अधिकार और संपर्क',
           body: [
-            'FleetWala 18 वर्ष या उससे अधिक आयु के कार्य करने योग्य उपयोगकर्ताओं के लिए है। भारत के DPDP Act, 2023 के तहत आपको अपने डेटा को देखने, सुधारने, सहमति वापस लेने और हटाने का अधिकार है। सहायता के लिए fleetwala.app/support पर टिकट दर्ज करें।',
+            'FleetWala is 18+ only. Under India’s DPDP Act, 2023 you have rights to access, correct, withdraw consent and erase data. Contact fleetwala.app/support or ankulpal983@gmail.com.',
           ],
         },
       ],
@@ -235,7 +236,7 @@ export const POLICY_DOCS: Record<
         {
           heading: '6. Governing Law & Dispute Contact',
           body: [
-            'These Terms are governed by the laws of India. For questions, disputes, or safety reports, submit a request through fleetwala.app/support.',
+            'These Terms are governed by the laws of India. For questions, disputes, or safety reports, submit a request through fleetwala.app/support or email ankulpal983@gmail.com.',
           ],
         },
       ],
@@ -286,7 +287,7 @@ export const POLICY_DOCS: Record<
         {
           heading: '6. लागू कानून और संपर्क',
           body: [
-            'ये नियम भारत के कानूनों द्वारा शासित होते हैं। किसी भी प्रश्न या शिकायत के लिए fleetwala.app/support पर अनुरोध दर्ज करें।',
+            'ये नियम भारत के कानूनों द्वारा शासित होते हैं। किसी भी प्रश्न या शिकायत के लिए fleetwala.app/support पर अनुरोध दर्ज करें या ankulpal983@gmail.com पर ईमेल करें।',
           ],
         },
       ],
@@ -310,7 +311,7 @@ export const POLICY_DOCS: Record<
           bullets: [
             'If someone asks for a joining fee, deposit, or registration payment in FleetWala’s name, do not pay and report it immediately via Help & Support.',
             'Never share an OTP, UPI PIN, ATM PIN, or banking password with anyone.',
-            'If you believe you were charged in error, submit a support ticket at fleetwala.app/support with the date, amount, and transaction reference ID (do not upload card numbers or PINs).',
+            'If you believe you were charged in error, submit a support ticket at fleetwala.app/support or email ankulpal983@gmail.com with the date, amount, and transaction reference ID (do not upload card numbers or PINs).',
           ],
         },
       ],

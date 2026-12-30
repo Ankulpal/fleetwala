@@ -1,4 +1,5 @@
 User-agent: *
+Allow: /
 Allow: /download
 Allow: /privacy
 Allow: /terms
@@ -7,6 +8,7 @@ Allow: /delete-account
 Allow: /community-guidelines
 Allow: /support
 Allow: /help
+Disallow: /operations/
 Disallow: /admin
 Disallow: /employer
 Disallow: /auth/

@@ -1,5 +1,4 @@
-<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <rect x="3" y="3" width="58" height="58" rx="8" fill="#ffcf26" stroke="#19213c" stroke-width="4"/>
-  <path d="M10 5h7v54h-7z" fill="#19213c"/>
-  <text x="22" y="39" font-family="sans-serif" font-size="21" font-weight="700" fill="#19213c">FW</text>
+<svg width="108" height="108" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FleetWala">
+  <rect x="0" y="0" width="108" height="108" rx="24" fill="#FFCE36"/>
+  <path fill="#14233F" d="M21,36H45V43H29V51H42V58H29V72H21Z M47,36H55L60,59L65,40H72L77,59L82,36H90L81,72H74L68,52L63,72H56Z"/>
 </svg>

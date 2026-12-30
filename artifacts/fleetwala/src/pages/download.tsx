@@ -5,10 +5,11 @@ import {
   ShieldCheck, Smartphone, Calendar, FileCheck2, HardDrive, Lock, ArrowRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { LanguageSwitch, Wordmark } from '@/components/shell';
-import { useI18n } from '@/lib/i18n';
+import { FleetWalaWordmark, SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { PUBLIC_POLICY_LINKS } from '@/lib/policy-content';
+import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/hooks/use-toast';
+import { usePilotManifest } from '@/pages/home';
 
 interface PilotManifest {
   appName: string;
@@ -52,9 +53,9 @@ const DEFAULT_MANIFEST: PilotManifest = {
 };
 
 export function DownloadPage() {
-  const { lang } = useI18n();
+  const { lang, setLang } = useI18n();
   const { toast } = useToast();
-  const [manifest, setManifest] = useState<PilotManifest>(DEFAULT_MANIFEST);
+  const manifest = usePilotManifest();
   const [fromWebLogin, setFromWebLogin] = useState(false);
 
   useEffect(() => {
@@ -62,12 +63,6 @@ export function DownloadPage() {
       const q = new URLSearchParams(window.location.search);
       setFromWebLogin(q.get('from') === 'web-login' || q.get('role') === 'worker');
     }
-    fetch('/downloads/pilot-manifest.json', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data && data.versionName) setManifest(data as PilotManifest);
-      })
-      .catch(() => undefined);
   }, []);
 
   const copyChecksum = async () => {
@@ -90,9 +85,15 @@ export function DownloadPage() {
     <div className="min-h-[100dvh] bg-[#f2f5f9] text-[#14223d] flex flex-col justify-between">
       <header className="sticky top-0 z-30 border-b border-[#dce3ed] bg-white/95 backdrop-blur px-4 py-3">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
-          <Wordmark />
+          <FleetWalaWordmark href="/" size={32} />
           <div className="flex items-center gap-2 sm:gap-3">
-            <LanguageSwitch />
+            <button
+              type="button"
+              onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
+              className="inline-flex h-8 sm:h-9 items-center rounded-lg border border-[#dce3ed] bg-white px-2.5 text-xs font-semibold text-[#14233F] hover:bg-[#f2f5f9] whitespace-nowrap"
+            >
+              {lang === 'en' ? 'हिन्दी' : 'EN'}
+            </button>
             <Link
               href="/login"
               className="inline-flex h-8 sm:h-9 items-center gap-1 rounded-lg border border-[#dce3ed] bg-white px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold text-[#14223d] hover:bg-[#f2f5f9] whitespace-nowrap shrink-0"
@@ -344,9 +345,12 @@ export function DownloadPage() {
                 {lang === 'hi' ? item.hi : item.en}
               </Link>
             ))}
-            <Link href="/login?next=%2Fadmin" className="hover:text-[#14223d] hover:underline">
-              {lang === 'hi' ? 'एडमिन लॉगिन' : 'Admin Login'}
+            <Link href="/support" className="hover:text-[#14223d] hover:underline">
+              {lang === 'hi' ? 'सहायता' : 'Support'}
             </Link>
+            <a href={SUPPORT_MAILTO} className="font-semibold text-[#14223d] hover:underline">
+              {SUPPORT_EMAIL}
+            </a>
           </div>
           <p>
             FleetWala (Founder: Ankul Pal, India) · {lang === 'hi' ? 'उम्मीदवारों और नियोक्ताओं के लिए 100% मुफ़्त लॉन्च।' : 'Free launch pilot — no application or job-posting fees.'}

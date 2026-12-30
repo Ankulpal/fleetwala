@@ -226,4 +226,39 @@ describe('Pre-Deployment Security, Privacy, Location & Workflow Regression Audit
       }
     }
   });
+
+  it('10. FW-P16.1 brand, support email, and admin route migration invariants', async () => {
+    const { ADMIN_BASE, adminPath, isAdminPath, isRetiredAdminPath } = await import('./routes');
+    assert.equal(ADMIN_BASE, '/operations/console');
+    assert.equal(adminPath('jobs'), '/operations/console/jobs');
+    assert.equal(isAdminPath('/operations/console'), true);
+    assert.equal(isAdminPath('/operations/console/reports'), true);
+    assert.equal(isAdminPath('/admin'), false);
+    assert.equal(isRetiredAdminPath('/admin'), true);
+    assert.equal(isRetiredAdminPath('/admin/jobs'), true);
+    assert.equal(isRetiredAdminPath('/operations/console'), false);
+
+    const brandSrc = readSrc('src/components/brand-logo.tsx');
+    assert.ok(brandSrc.includes("SUPPORT_EMAIL = 'ankulpal983@gmail.com'"), 'Canonical support email must be configured');
+
+    const homeSrc = readSrc('src/pages/home.tsx');
+    const downloadSrc = readSrc('src/pages/download.tsx');
+    const sitemapSrc = readSrc('public/sitemap.xml');
+    const robotsSrc = readSrc('public/robots.txt');
+    for (const [name, content] of [
+      ['home.tsx', homeSrc],
+      ['download.tsx', downloadSrc],
+      ['sitemap.xml', sitemapSrc],
+    ] as const) {
+      assert.equal(content.includes('/operations/console'), false, `${name} must not expose protected admin route`);
+      assert.equal(/href=["']\/admin/i.test(content), false, `${name} must not link to retired /admin route`);
+    }
+    assert.ok(robotsSrc.includes('Disallow: /operations/'), 'robots.txt must disallow /operations/');
+    assert.ok(homeSrc.includes('SUPPORT_MAILTO'), 'home.tsx must surface mailto support email');
+    assert.ok(downloadSrc.includes('SUPPORT_MAILTO'), 'download.tsx must surface mailto support email');
+
+    const vercelSrc = readSrc('../../vercel.json');
+    assert.ok(vercelSrc.includes('/operations/(.*)'), 'vercel.json must apply private no-store headers to /operations/*');
+    assert.ok(vercelSrc.includes('X-Robots-Tag'), 'vercel.json must set X-Robots-Tag noindex on /operations/*');
+  });
 });

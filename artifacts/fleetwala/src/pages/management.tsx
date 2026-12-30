@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 import { resolveAccountIdentity } from "@/lib/identity";
 import { initials, istDate } from "@/lib/format";
+import { ADMIN_BASE, adminPath } from "@/lib/routes";
 import type { Seeker } from "@/lib/workspace-data";
 
 const size = 25;
@@ -79,7 +80,7 @@ export function AdminSeekers() {
         }
       >
         {id ? (
-          <Link className="fw-btn" href="/admin/seekers">
+          <Link className="fw-btn" href={adminPath("seekers")}>
             All job seekers
           </Link>
         ) : (
@@ -204,7 +205,7 @@ export function AdminSeekers() {
         onOpenChange={(v) => {
           if (!v) {
             setSelected(null);
-            if (id) go("/admin/seekers");
+            if (id) go(adminPath("seekers"));
           }
         }}
       >
@@ -274,7 +275,7 @@ export function AdminSettings() {
       `${DELIVERY_CATEGORIES.length} logistics categories`,
       "Marketplace",
       "Active",
-      "/admin/jobs",
+      adminPath("jobs"),
     ],
     [
       "Interface language",
@@ -289,10 +290,10 @@ export function AdminSettings() {
       "Required",
       "All employers",
       "Enabled",
-      "/admin/employers",
+      adminPath("employers"),
     ],
-    ["Safety reports", "Review queue", "Reports", "View", "/admin/reports"],
-    ["Audit history", "Append-only log", "Security", "View", "/admin/audit"],
+    ["Safety reports", "Review queue", "Reports", "View", adminPath("reports")],
+    ["Audit history", "Append-only log", "Security", "View", adminPath("audit")],
   ];
   return (
     <>
@@ -300,7 +301,7 @@ export function AdminSettings() {
         title="Admin settings"
         description="Administrator profile and workspace preferences"
       >
-        <Link href="/admin" className="fw-btn hot">
+        <Link href={ADMIN_BASE} className="fw-btn hot">
           Overview
         </Link>
       </Heading>

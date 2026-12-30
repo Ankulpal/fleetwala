@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { Wordmark, LanguageSwitch } from '@/components/shell';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -69,7 +70,11 @@ function LegalFooter() {
             </Link>
           ))}
         </div>
-        <p>{PLATFORM_OPERATOR} · {lang === 'hi' ? 'मुफ़्त पायलट लॉन्च — कोई आवेदन या पोस्टिंग शुल्क नहीं।' : 'Free launch pilot — no application or job-posting fees.'}</p>
+        <p>
+          {PLATFORM_OPERATOR} ·{' '}
+          <a href={SUPPORT_MAILTO} className="font-semibold text-[#14223d] hover:underline">{SUPPORT_EMAIL}</a>{' '}
+          · {lang === 'hi' ? 'मुफ़्त पायलट लॉन्च — कोई आवेदन या पोस्टिंग शुल्क नहीं।' : 'Free launch pilot — no application or job-posting fees.'}
+        </p>
       </div>
     </footer>
   );
@@ -484,9 +489,13 @@ export function SupportPage() {
           <p className="font-bold text-[#14223d]">{lang === 'hi' ? 'संचालन जानकारी' : 'Verified Support Channel'}</p>
           <p>{PLATFORM_OPERATOR}</p>
           <p>
+            {lang === 'hi' ? 'ईमेल सहायता: ' : 'Support email: '}
+            <a href={SUPPORT_MAILTO} className="font-semibold text-[#14223d] hover:underline">{SUPPORT_EMAIL}</a>
+          </p>
+          <p>
             {lang === 'hi'
-              ? 'कस्टम डोमेन ईमेल मेलबॉक्स सेटअप होने तक कृपया इसी पेज से या Android ऐप के अंदर Help & Support से ट्रैक्ड टिकट दर्ज करें।'
-              : 'Use the tracked ticket form above or Profile → Help & Support inside the Android app for the fastest response. Never share OTPs or PINs.'}
+              ? 'ट्रैक्ड सहायता के लिए ऊपर दिया फॉर्म या Android ऐप के अंदर Profile → Help & Support उपयोग करें। कभी भी OTP या PIN साझा न करें।'
+              : 'For the fastest response, email us or use the tracked ticket form above / Profile → Help & Support inside the Android app. Never share OTPs or PINs.'}
           </p>
         </section>
       </main>

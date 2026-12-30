@@ -22,6 +22,8 @@ import { loadSavedAnonLocation } from '@/lib/locations';
 import { liveMode } from '@/lib/supabase';
 import { getLiveNotifications, getLiveWorkerProfile } from '@/lib/repo';
 import { useI18n } from '@/lib/i18n';
+import { ADMIN_BASE, adminPath, isAdminPath } from '@/lib/routes';
+import { FleetWalaWordmark } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
 
 export type Workspace = 'worker' | 'employer' | 'admin';
@@ -29,27 +31,21 @@ type NavItem = { href: string; label: string; icon: LucideIcon; short?: string }
 
 export function workspaceFor(path: string): Workspace {
   if (path.startsWith('/employer')) return 'employer';
-  if (path.startsWith('/admin')) return 'admin';
+  if (isAdminPath(path)) return 'admin';
   return 'worker';
 }
 
 function isActive(href: string, loc: string) {
   if (href === '/') return loc === '/';
   if (href === '/jobs') return loc === '/jobs' || loc.startsWith('/jobs/');
-  if (href === '/employer' || href === '/admin') return loc === href;
+  if (href === '/employer' || href === ADMIN_BASE) return loc === href;
   return loc.startsWith(href);
 }
 
 export function Wordmark({ dark }: { dark?: boolean }) {
   return (
-    <Link href="/download" className="flex items-center gap-2 shrink-0" data-testid="link-home-logo">
-      <span className="flex h-8 overflow-hidden rounded-[6px] border-2 border-primary bg-primary text-primary-foreground shadow-xs">
-        <span className="w-1.5 bg-accent" />
-        <span className="flex items-center px-1.5 font-mono text-[11px] font-bold">FW</span>
-      </span>
-      <span className={cn('font-display text-lg font-extrabold tracking-tight md:text-xl', dark ? 'text-sidebar-foreground' : 'text-foreground')}>
-        Fleet<span className="text-primary">Wala</span>
-      </span>
+    <Link href="/" className="flex items-center gap-2 shrink-0" data-testid="link-home-logo">
+      <FleetWalaWordmark size={32} dark={dark} />
     </Link>
   );
 }
@@ -158,12 +154,12 @@ export function Shell({ children }: { children: ReactNode }) {
       { href: '/support', label: t('navHelp'), icon: LifeBuoy },
     ],
     admin: [
-      { href: '/admin', label: 'Trust overview', icon: LayoutDashboard },
-      { href: '/admin/employers', label: 'Employers & KYC', icon: Building2 },
-      { href: '/admin/jobs', label: 'Job moderation', icon: Gavel },
-      { href: '/admin/reports', label: 'Reports & fraud', icon: AlertTriangle },
-      { href: '/admin/support', label: 'Support queue', icon: LifeBuoy },
-      { href: '/admin/audit', label: 'Audit log', icon: FileClock },
+      { href: ADMIN_BASE, label: 'Trust overview', icon: LayoutDashboard },
+      { href: adminPath('employers'), label: 'Employers & KYC', icon: Building2 },
+      { href: adminPath('jobs'), label: 'Job moderation', icon: Gavel },
+      { href: adminPath('reports'), label: 'Reports & fraud', icon: AlertTriangle },
+      { href: adminPath('support'), label: 'Support queue', icon: LifeBuoy },
+      { href: adminPath('audit'), label: 'Audit log', icon: FileClock },
     ],
   };
 

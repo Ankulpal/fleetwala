@@ -1,6 +1,7 @@
 import {Records} from '@/components/records';
 import {PlatformOverview,Heading} from '@/components/overview';
 import {useAdminData} from '@/lib/workspace-data';
+import { adminPath } from '@/lib/routes';
 import {useSearch,useLocation} from 'wouter';
 import {BriefcaseBusiness,ChevronRight} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -168,7 +169,7 @@ export function AdminJobs() {
   return (
     <div>
       <Heading title="Job reviews" description={jobsSource.filter(j=>j.status==='pending').length+' job posts awaiting approval'}>
-        {id?<Link className="fw-btn" href="/admin/jobs">All job reviews</Link>:list.length>0&&<Link className="fw-btn hot" href={'/admin/jobs?id='+list[0].id}>Review next</Link>}
+        {id?<Link className="fw-btn" href={adminPath('jobs')}>All job reviews</Link>:list.length>0&&<Link className="fw-btn hot" href={adminPath('jobs?id='+list[0].id)}>Review next</Link>}
       </Heading>
 
 
@@ -181,7 +182,7 @@ export function AdminJobs() {
           return (
             <button
               key={s}
-              onClick={() => {if(id)go("/admin/jobs");setView(s)}}
+              onClick={() => {if(id)go(adminPath("jobs"));setView(s)}}
               className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize', view === s ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
               data-testid={`filter-moderation-${s}`}
             >
@@ -195,7 +196,7 @@ export function AdminJobs() {
         <section className="fw-panel fw-table">
         <div className="fw-row p-6"><h2>Recent records</h2><small>Showing {list.length} records</small></div>
         <table><thead><tr>{['Position','Employer','Location','Status',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{list.map((j,i)=><tr key={j.id}><td><Link className="fw-pair" href={'/admin/jobs?id='+j.id}><span className={'fw-avatar rounded-xl '+['indigo','green','gold'][i%3]}><BriefcaseBusiness size={19}/></span>{j.title}</Link></td><td>{j.company}</td><td>{j.city}</td><td>{j.is_flagged?<span className="fw-tag rose">Flagged</span>:<StatusPill status={j.status}/>}</td><td><Link aria-label={'Review '+j.title} href={'/admin/jobs?id='+j.id}><ChevronRight size={18}/></Link></td></tr>)}</tbody></table>
+        <tbody>{list.map((j,i)=><tr key={j.id}><td><Link className="fw-pair" href={adminPath('jobs?id='+j.id)}><span className={'fw-avatar rounded-xl '+['indigo','green','gold'][i%3]}><BriefcaseBusiness size={19}/></span>{j.title}</Link></td><td>{j.company}</td><td>{j.city}</td><td>{j.is_flagged?<span className="fw-tag rose">Flagged</span>:<StatusPill status={j.status}/>}</td><td><Link aria-label={'Review '+j.title} href={adminPath('jobs?id='+j.id)}><ChevronRight size={18}/></Link></td></tr>)}</tbody></table>
         </section>
       ):list.length === 0 ? (
         <EmptyState icon={Gavel} title="Nothing in this queue" body="No listings match the selected moderation tab." />
@@ -357,7 +358,7 @@ export function AdminEmployers() {
         {(['all', 'unverified', 'info_required', 'verified', 'rejected', 'suspended'] as const).map((s) => (
           <button
             key={s}
-            onClick={() => {if(focusOrg)navigate("/admin/employers");setStatusFilter(s)}}
+            onClick={() => {if(focusOrg)navigate(adminPath("employers"));setStatusFilter(s)}}
             className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize', statusFilter === s ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
           >
             {s.replace('_', ' ')}

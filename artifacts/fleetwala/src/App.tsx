@@ -1,3 +1,4 @@
+import { ADMIN_BASE, adminPath, isRetiredAdminPath } from '@/lib/routes';
 const AdminSeekers = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSeekers})));
 const AdminSettings = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSettings})));
 import { type ReactNode, Suspense, lazy, useEffect } from 'react';
@@ -52,6 +53,7 @@ const CommunityGuidelinesPage = lazy(() => import('@/pages/legal').then((m) => (
 const SupportPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.SupportPage })));
 const HelpPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.HelpPage })));
 const DownloadPage = lazy(() => import('@/pages/download').then((m) => ({ default: m.DownloadPage })));
+const HomePage = lazy(() => import('@/pages/home').then((m) => ({ default: m.HomePage })));
 const InviteAcceptPage = lazy(() => import('@/pages/auth/invite').then((m) => ({ default: m.InviteAcceptPage })));
 
 const FirstLaunch = lazy(() => import('@/launch/FirstLaunch'));
@@ -87,6 +89,7 @@ function RouteFallback() {
 
 function isPublic(loc: string) {
   return (
+    loc === '/' ||
     loc === '/download' ||
     loc === '/login' ||
     loc === '/signup' ||
@@ -130,6 +133,7 @@ function isLegacyWorkerWebRoute(loc: string) {
 
 function isIndexablePublicRoute(loc: string) {
   return (
+    loc === '/' ||
     loc === '/download' ||
     loc === '/privacy' ||
     loc === '/terms' ||
@@ -144,14 +148,14 @@ function isIndexablePublicRoute(loc: string) {
 }
 
 function RootIndexRoute() {
-  const { session, roleStatus } = useAuth();
-  if (session && roleStatus.isAdmin) {
-    return <Redirect to="/admin" />;
+  const { ready, session, roleStatus } = useAuth();
+  if (ready && session && roleStatus.isAdmin) {
+    return <Redirect to={ADMIN_BASE} />;
   }
-  if (session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
+  if (ready && session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
     return <Redirect to="/employer" />;
   }
-  return <Redirect to="/download" />;
+  return <HomePage />;
 }
 
 function Router() {
@@ -160,16 +164,21 @@ function Router() {
   useEffect(() => {
     const titles: Record<string, string> = {
       '/download': 'Download FleetWala Android App (Pilot)',
-      '/': 'Download FleetWala Android App',
+      '/': 'Direct Logistics Hiring in India — Delivery, Warehouse & Driver Jobs',
       '/employer': 'Hiring overview', '/employer/jobs': 'Manage jobs',
       '/employer/applicants': 'Applicants', '/employer/candidates': 'Candidate discovery',
       '/employer/interviews': 'Employer interviews', '/employer/notifications': 'Employer notifications',
       '/employer/company': 'Company profile',
       '/employer/billing': 'Billing policy', '/employer/team': 'Employer team',
       '/employer/messages': 'Employer messages',
-      '/admin/seekers':'Job seekers', '/admin/settings':'Admin settings', '/admin': 'Platform overview', '/admin/jobs': 'Job moderation',
-      '/admin/employers': 'Employer verification', '/admin/reports': 'Safety reports',
-      '/admin/audit': 'Audit log', '/admin/support': 'Support queue',
+      [adminPath('seekers')]: 'Job seekers',
+      [adminPath('settings')]: 'Operations settings',
+      [ADMIN_BASE]: 'Platform overview',
+      [adminPath('jobs')]: 'Job moderation',
+      [adminPath('employers')]: 'Employer verification',
+      [adminPath('reports')]: 'Safety reports',
+      [adminPath('audit')]: 'Audit log',
+      [adminPath('support')]: 'Support queue',
       '/login': 'Employer & Admin sign in', '/signup': 'Employer registration',
       '/verify-email': 'Verify your email', '/verify-mobile': 'Verify your mobile number', '/forgot-password': 'Reset password',
       '/reset-password': 'Set new password', '/auth/callback': 'Signing in',
@@ -191,7 +200,7 @@ function Router() {
     document.querySelector('meta[name="robots"]')?.setAttribute(
       'content', isIndexablePublicRoute(loc) ? 'index, follow' : 'noindex, nofollow',
     );
-    const canonicalPath = isIndexablePublicRoute(loc) ? loc : '/download';
+    const canonicalPath = isIndexablePublicRoute(loc) ? (loc === '/' ? '/' : loc) : '/';
     let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (!canonical) {
       canonical = document.createElement('link');
@@ -201,12 +210,18 @@ function Router() {
     canonical.href = `https://fleetwala.app${canonicalPath}`;
   }, [loc]);
 
+  // Retired legacy /admin path returns neutral 404 without revealing the new console URL
+  if (isRetiredAdminPath(loc)) {
+    return <NotFound />;
+  }
+
   // Disable job-seeker browser UI and redirect legacy worker routes to the public Android /download page
   if (isLegacyWorkerWebRoute(loc)) {
     return <Redirect to="/download" />;
   }
 
   const isLegalOrSupport =
+    loc === '/' ||
     loc === '/download' ||
     loc === '/privacy' ||
     loc === '/terms' ||
@@ -235,6 +250,7 @@ function Router() {
       <RoutedErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Switch>
+            <Route path="/" component={RootIndexRoute} />
             <Route path="/download" component={DownloadPage} />
             <Route path="/login" component={LoginPage} />
             <Route path="/signup" component={SignupPage} />
@@ -333,25 +349,25 @@ function Router() {
               <ProtectedEmployerRoute><EmployerCompanyProfile /></ProtectedEmployerRoute>
             </Route>
 
-            {/* Protected Admin Routes */}
-            <Route path="/admin/seekers"><ProtectedAdminRoute><AdminSeekers /></ProtectedAdminRoute></Route>
-            <Route path="/admin/settings"><ProtectedAdminRoute><AdminSettings /></ProtectedAdminRoute></Route>
-            <Route path="/admin">
+            {/* Protected Operations Console Routes (Migrated from retired /admin) */}
+            <Route path={adminPath('seekers')}><ProtectedAdminRoute><AdminSeekers /></ProtectedAdminRoute></Route>
+            <Route path={adminPath('settings')}><ProtectedAdminRoute><AdminSettings /></ProtectedAdminRoute></Route>
+            <Route path={ADMIN_BASE}>
               <ProtectedAdminRoute><AdminOverview /></ProtectedAdminRoute>
             </Route>
-            <Route path="/admin/jobs">
+            <Route path={adminPath('jobs')}>
               <ProtectedAdminRoute><AdminJobs /></ProtectedAdminRoute>
             </Route>
-            <Route path="/admin/employers">
+            <Route path={adminPath('employers')}>
               <ProtectedAdminRoute><AdminEmployers /></ProtectedAdminRoute>
             </Route>
-            <Route path="/admin/reports">
+            <Route path={adminPath('reports')}>
               <ProtectedAdminRoute><AdminReports /></ProtectedAdminRoute>
             </Route>
-            <Route path="/admin/audit">
+            <Route path={adminPath('audit')}>
               <ProtectedAdminRoute><AdminAudit /></ProtectedAdminRoute>
             </Route>
-            <Route path="/admin/support">
+            <Route path={adminPath('support')}>
               <ProtectedAdminRoute><AdminSupport /></ProtectedAdminRoute>
             </Route>
 

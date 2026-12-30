@@ -19,6 +19,8 @@ import {
 } from '@/lib/supabase';
 import { sanitizeNextPath } from '@/lib/rules';
 import { useI18n } from '@/lib/i18n';
+import { ADMIN_BASE } from '@/lib/routes';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { resolveUserRoleStatus } from '@/lib/repo';
 import heroImg from '@/assets/hero-street.webp';
 
@@ -52,7 +54,7 @@ export function LoginPage() {
     const nextPath = getSafeNextPath();
     const status = await resolveUserRoleStatus();
     if (status.role === 'admin') {
-      navigate('/admin');
+      navigate(ADMIN_BASE);
     } else if (status.role === 'employer') {
       const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
       if (!status.phoneVerified) {
@@ -357,6 +359,8 @@ export function LoginPage() {
         <Link href="/delete-account" className="underline hover:text-foreground">Delete Account</Link>
         <span className="mx-1.5">·</span>
         <Link href="/support" className="underline hover:text-foreground">Support</Link>
+        <span className="mx-1.5">·</span>
+        <a href={SUPPORT_MAILTO} className="underline hover:text-foreground">{SUPPORT_EMAIL}</a>
       </footer>
     </div>
   );

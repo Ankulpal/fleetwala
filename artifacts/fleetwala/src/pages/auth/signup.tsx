@@ -19,6 +19,7 @@ import {
 } from '@/lib/supabase';
 import { sanitizeNextPath } from '@/lib/rules';
 import { useI18n } from '@/lib/i18n';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { resolveUserRoleStatus } from '@/lib/repo';
 
 type AccountType = 'worker' | 'employer';
@@ -436,6 +437,8 @@ export function SignupPage() {
         <Link href="/delete-account" className="underline hover:text-foreground">Delete Account</Link>
         <span className="mx-1.5">·</span>
         <Link href="/support" className="underline hover:text-foreground">Support</Link>
+        <span className="mx-1.5">·</span>
+        <a href={SUPPORT_MAILTO} className="underline hover:text-foreground">{SUPPORT_EMAIL}</a>
       </footer>
     </div>
   );

@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { resolveAccountIdentity } from '@/lib/identity';
 import { sanitizeNextPath } from '@/lib/rules';
+import { ADMIN_BASE } from '@/lib/routes';
 import { useI18n } from '@/lib/i18n';
 
 function getSearchParam(name: string): string | null {
@@ -48,7 +49,7 @@ export function VerifyMobilePage() {
 
   const destinationAfterVerify = () => {
     if (safeNext) return safeNext;
-    if (roleStatus.isAdmin) return '/admin';
+    if (roleStatus.isAdmin) return ADMIN_BASE;
     if (roleStatus.isEmployer || roleStatus.role === 'employer') {
       return roleStatus.onboarded ? '/employer' : '/onboarding/employer';
     }

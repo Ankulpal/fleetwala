@@ -1,9 +1,16 @@
 import {Records} from '@/components/records';
 import {TeamRoster,BillingHistory} from '@/components/organization';
-import {active as activeJob} from '@/lib/workspace-data';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  active as activeJob,
+  shortlisted,
+  useEmployerApplicantsQuery,
+  useEmployerInterviewsQuery,
+  useEmployerJobsQuery,
+  useEmployerOrgQuery,
+} from '@/lib/workspace-data';
 import {HiringOverview} from '@/components/overview';
 import {useSearch} from 'wouter';
-import {shortlisted} from '@/lib/workspace-data';
 import {initials} from '@/lib/format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -71,49 +78,28 @@ function useEmployer() {
   const p = usePilot();
   const { session } = useSession();
   const { roleStatus } = useAuth();
-  const [liveOrg, setLiveOrg] = useState<{ id: string; legal_name: string; employer_type: string; verification_state: string; role?: string } | null>(null);
-  const [liveJobs, setLiveJobs] = useState<Job[] | null>(null);
-  const [liveApplicants, setLiveApplicants] = useState<LiveApplicant[] | null>(null);
-  const [liveInterviews, setLiveInterviews] = useState<Interview[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+
+  const orgQuery = useEmployerOrgQuery(liveMode && Boolean(session));
+  const liveOrg = orgQuery.data ?? null;
+  const jobsQuery = useEmployerJobsQuery(liveOrg?.id, liveMode && Boolean(session) && Boolean(liveOrg?.id));
+  const appsQuery = useEmployerApplicantsQuery(liveOrg?.id, liveMode && Boolean(session) && Boolean(liveOrg?.id));
+  const interviewsQuery = useEmployerInterviewsQuery(liveOrg?.id, liveMode && Boolean(session) && Boolean(liveOrg?.id));
 
   const refreshLive = () => {
     if (liveMode && session) {
-      setLoading(true);
-      getLiveEmployerOrg()
-        .then((org) => {
-          setLiveOrg(org);
-          if (org) {
-            Promise.all([
-              getLiveEmployerJobs(org.id),
-              getLiveEmployerApplicants(org.id),
-              getLiveEmployerInterviews(org.id),
-            ])
-              .then(([j, a, iv]) => {
-                setLiveJobs(j ?? []);
-                setLiveApplicants(a ?? []);
-                setLiveInterviews(iv ?? []);
-                setLoading(false);
-              })
-              .catch(() => setLoading(false));
-          } else {
-            setLiveJobs([]);
-            setLiveApplicants([]);
-            setLiveInterviews([]);
-            setLoading(false);
-          }
-        })
-        .catch(() => setLoading(false));
-    } else {
-      setLoading(false);
+      void queryClient.invalidateQueries({ queryKey: ['employer-org'] });
+      void queryClient.invalidateQueries({ queryKey: ['employer-jobs'] });
+      void queryClient.invalidateQueries({ queryKey: ['employer-applicants'] });
+      void queryClient.invalidateQueries({ queryKey: ['employer-interviews'] });
     }
   };
 
-  useEffect(() => {
-    refreshLive();
-  }, [session?.user?.id]);
-
   if (liveMode) {
+    const loading = Boolean(session) && (
+      orgQuery.isLoading ||
+      (Boolean(liveOrg?.id) && (jobsQuery.isLoading || appsQuery.isLoading || interviewsQuery.isLoading))
+    );
     const orgName = liveOrg?.legal_name || roleStatus?.employerOrg?.legal_name || 'My Organization';
     const rawState = liveOrg?.verification_state;
     const orgStatus: EmployerStatus =
@@ -128,9 +114,9 @@ function useEmployer() {
               : 'unverified';
     return {
       ...p,
-      jobs: liveJobs ?? [],
-      apps: liveApplicants ?? [],
-      interviews: liveInterviews ?? [],
+      jobs: jobsQuery.data ?? [],
+      apps: appsQuery.data ?? [],
+      interviews: interviewsQuery.data ?? [],
       employer: liveOrg
         ? { id: liveOrg.id, name: orgName, city: 'India', kind: liveOrg.employer_type, status: orgStatus, joined: '' }
         : undefined,
@@ -1075,6 +1061,9 @@ export function EmployerApplicants() {
   const [resumeDocs, setResumeDocs] = useState<ApplicantDocumentRow[] | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [resumeLoading, setResumeLoading] = useState(false);
+  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
 
   useEffect(() => {
     if (isLive && liveOrg?.id) {
@@ -1086,6 +1075,8 @@ export function EmployerApplicants() {
     setResumeApp({ id, label, jobTitle, detail });
     setResumeDocs(null);
     setResumeError(null);
+    setPreviewDocId(null);
+    setPreviewUrl(null);
     if (!isLive) {
       setResumeDocs([]);
       return;
@@ -1101,13 +1092,39 @@ export function EmployerApplicants() {
     setResumeDocs(res.data ?? []);
   };
 
-  const openSignedDocument = async (storagePath: string) => {
-    const res = await createPrivateDocumentSignedUrl(storagePath);
+  const previewSignedDocument = async (doc: ApplicantDocumentRow) => {
+    if (previewDocId === doc.id && previewUrl) {
+      setPreviewDocId(null);
+      setPreviewUrl(null);
+      return;
+    }
+    setPreviewBusy(true);
+    setResumeError(null);
+    const res = await createPrivateDocumentSignedUrl(doc.storage_path);
+    setPreviewBusy(false);
+    if (!res.ok || !res.data) {
+      toast({ title: 'Resume preview unavailable', description: res.error || 'Unable to generate temporary view link.', variant: 'destructive' });
+      return;
+    }
+    setPreviewDocId(doc.id);
+    setPreviewUrl(res.data);
+  };
+
+  const downloadSignedDocument = async (doc: ApplicantDocumentRow) => {
+    const res = await createPrivateDocumentSignedUrl(doc.storage_path);
     if (!res.ok || !res.data) {
       toast({ title: 'Resume access denied', description: res.error || 'Unable to generate temporary download link.', variant: 'destructive' });
       return;
     }
-    window.open(res.data, '_blank', 'noopener,noreferrer');
+    const safeName = (doc.original_filename || 'candidate-resume.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const a = document.createElement('a');
+    a.href = res.data;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   };
 
   const [scheduleApp, setScheduleApp] = useState<{ id: string; label: string; jobTitle: string } | null>(null);
@@ -1478,9 +1495,9 @@ export function EmployerApplicants() {
 
       <InviteApplicantDialog app={inviteApp} open={Boolean(inviteApp)} onOpenChange={(o) => { if (!o) setInviteApp(null); }} onSuccess={refreshLive} />
 
-      {/* Candidate Profile & Authorized Resume Dialog */}
-      <Dialog open={Boolean(resumeApp)} onOpenChange={(o) => !o && setResumeApp(null)}>
-        <DialogContent>
+      {/* Candidate Profile & Consented Resume Dialog */}
+      <Dialog open={Boolean(resumeApp)} onOpenChange={(o) => { if (!o) { setResumeApp(null); setPreviewDocId(null); setPreviewUrl(null); } }}>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{resumeApp?.label}</DialogTitle>
             <DialogDescription>{resumeApp?.jobTitle}</DialogDescription>
@@ -1488,30 +1505,63 @@ export function EmployerApplicants() {
           <div className="space-y-3 text-xs">
             <p className="rounded-lg bg-muted/40 p-3">{resumeApp?.detail}</p>
             <div className="space-y-2">
-              <p className="font-semibold text-foreground">Authorized Documents / Resume</p>
+              <p className="font-semibold text-foreground">Consented Resume &amp; Documents</p>
               {resumeLoading ? (
-                <p className="text-muted-foreground">Loading candidate documents…</p>
+                <div className="space-y-2 rounded-lg border p-3" role="status" aria-label="Loading candidate documents">
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                </div>
               ) : resumeError ? (
                 <p className="text-destructive">{resumeError}</p>
               ) : !resumeDocs || resumeDocs.length === 0 ? (
-                <p className="text-muted-foreground">No resume attached by this candidate.</p>
+                <div className="rounded-lg border border-dashed p-4 text-muted-foreground" data-testid="state-no-resume-shared">
+                  <p className="font-semibold text-foreground">No résumé shared</p>
+                  <p className="mt-1">This candidate did not attach a résumé to this application, or has withdrawn access.</p>
+                </div>
               ) : (
-                resumeDocs.map((doc) => (
-                  <div key={doc.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{doc.original_filename}</p>
-                      <p className="text-[11px] text-muted-foreground">{Math.max(1, Math.round(doc.byte_size / 1024))} KB · Private signed access</p>
+                resumeDocs.map((doc) => {
+                  const isPdf = (doc.mime_type || '').toLowerCase().includes('pdf') || (doc.original_filename || '').toLowerCase().endsWith('.pdf');
+                  const isPreviewOpen = previewDocId === doc.id && Boolean(previewUrl);
+                  return (
+                    <div key={doc.id} className="space-y-2 rounded-lg border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">{doc.original_filename}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {Math.max(1, Math.round(doc.byte_size / 1024))} KB · {isPdf ? 'PDF' : 'Document'} · Shared for this application only
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {isPdf && (
+                            <Button size="sm" variant="outline" disabled={previewBusy} onClick={() => previewSignedDocument(doc)} data-testid={`button-preview-resume-${doc.id}`}>
+                              {isPreviewOpen ? 'Hide Preview' : previewBusy ? 'Loading…' : 'Preview'}
+                            </Button>
+                          )}
+                          <Button size="sm" variant="default" onClick={() => downloadSignedDocument(doc)} data-testid={`button-download-resume-${doc.id}`}>
+                            Download résumé
+                          </Button>
+                        </div>
+                      </div>
+                      {isPreviewOpen && previewUrl && (
+                        <iframe
+                          src={previewUrl}
+                          title={`Resume preview: ${doc.original_filename}`}
+                          sandbox="allow-same-origin allow-scripts"
+                          className="h-96 w-full rounded-md border bg-white"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        Access expires in 2 minutes. Already-downloaded copies cannot be recalled if the candidate later withdraws.
+                      </p>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => openSignedDocument(doc.storage_path)}>
-                      Open
-                    </Button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setResumeApp(null)}>Close</Button>
+            <Button variant="ghost" onClick={() => { setResumeApp(null); setPreviewDocId(null); setPreviewUrl(null); }}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

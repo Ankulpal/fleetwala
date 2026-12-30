@@ -8,6 +8,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { ADMIN_BASE, adminPath } from "@/lib/routes";
+import { FleetWalaMark } from "@/components/brand-logo";
 import type { AccountIdentity } from "@/lib/identity";
 import "./workspace.css";
 
@@ -71,7 +73,7 @@ export function Workspace({
   searchItems = [],
 }: Props) {
   const admin = role === "admin",
-    root = "/" + role,
+    root = admin ? ADMIN_BASE : "/" + role,
     nav = menus[role];
   const [loc, go] = useLocation();
   const [open, setOpen] = useState(false),
@@ -96,10 +98,11 @@ export function Workspace({
   const side = (
     <>
       <Link href={root} className="fw-brand">
-        <b>FW</b>FleetWala
+        <FleetWalaMark size={30} />
+        FleetWala
       </Link>
       {admin && (
-        <Link className="fw-profile" href="/admin/settings">
+        <Link className="fw-profile" href={adminPath("settings")}>
           <b className="fw-avatar">{identity.initials}</b>
           <span>
             {identity.displayName}
@@ -133,7 +136,7 @@ export function Workspace({
       <div className="fw-base">
         {admin ? (
           <>
-            <Link href="/admin/reports" className="fw-plan">
+            <Link href={adminPath("reports")} className="fw-plan">
               <b>
                 <Icon name="Bell" />{" "}
                 {priority ? "Priority report" : "Safety reports"}
@@ -244,7 +247,7 @@ export function Workspace({
           </div>
           <Link
             className="fw-bell"
-            href={admin ? "/admin/reports" : "/employer/notifications"}
+            href={admin ? adminPath("reports") : "/employer/notifications"}
             aria-label={admin ? "Reports" : "Notifications"}
           >
             <Icon name="Bell" />
@@ -267,7 +270,7 @@ export function Workspace({
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 onSelect={() =>
-                  go(admin ? "/admin/settings" : "/employer/company")
+                  go(admin ? adminPath("settings") : "/employer/company")
                 }
               >
                 {admin ? "Settings" : "Company profile"}
@@ -276,7 +279,7 @@ export function Workspace({
                 English / हिन्दी
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => go(admin ? "/admin/support" : "/support")}
+                onSelect={() => go(admin ? adminPath("support") : "/support")}
               >
                 Support
               </DropdownMenuItem>

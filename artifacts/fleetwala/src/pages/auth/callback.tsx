@@ -4,6 +4,7 @@ import { Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Wordmark, PilotChip } from '@/components/shell';
 import { getSupabase } from '@/lib/supabase';
+import { ADMIN_BASE } from '@/lib/routes';
 import { resolveUserRoleStatus } from '@/lib/repo';
 import { sanitizeNextPath } from '@/lib/rules';
 
@@ -67,7 +68,7 @@ export function AuthCallbackPage() {
               const nextPath = getSafeNextFromUrl();
               const status = await resolveUserRoleStatus();
               if (status.role === 'admin') {
-                navigate('/admin');
+                navigate(ADMIN_BASE);
               } else if (status.role === 'employer') {
                 const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
                 if (!status.phoneVerified) {
@@ -86,7 +87,7 @@ export function AuthCallbackPage() {
         const nextPath = getSafeNextFromUrl();
         const status = await resolveUserRoleStatus();
         if (status.role === 'admin') {
-          navigate('/admin');
+          navigate(ADMIN_BASE);
         } else if (status.role === 'employer') {
           const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
           if (!status.phoneVerified) {

@@ -33,6 +33,7 @@ import {
 } from "@/lib/workspace-data";
 import type { Application, Interview, Job } from "@/lib/types";
 import { ago, initials } from "@/lib/format";
+import { adminPath } from "@/lib/routes";
 import { Icon } from "./workspace";
 
 export function Heading({
@@ -562,7 +563,7 @@ export function PlatformOverview({ data }: { data: AdminData }) {
         }
       >
         <Period days={days} change={setDays} />
-        <Link className="fw-btn hot" href="/admin/jobs">
+        <Link className="fw-btn hot" href={adminPath("jobs")}>
           Review jobs
         </Link>
       </Heading>
@@ -583,10 +584,9 @@ export function PlatformOverview({ data }: { data: AdminData }) {
                   counts.reports ? "Review" : "",
                 ][i]
               }
-              href={
-                "/admin/" +
-                ["jobs?status=approved", "seekers", "employers", "reports"][i]
-              }
+              href={adminPath(
+                ["jobs?status=approved", "seekers", "employers", "reports"][i],
+              )}
             />
           ),
         )}
@@ -607,7 +607,7 @@ export function PlatformOverview({ data }: { data: AdminData }) {
               i
             ];
             return (
-              <Link key={slug} className="fw-list" href={"/admin/" + slug}>
+              <Link key={slug} className="fw-list" href={adminPath(slug)}>
                 <span
                   className={
                     "fw-icon " + ["gold", "green", "rose", "indigo"][i]
@@ -635,7 +635,7 @@ export function PlatformOverview({ data }: { data: AdminData }) {
       <section className="fw-panel fw-block">
         <div className="fw-row mb-2">
           <h2>Needs your attention</h2>
-          <Link className="fw-link" href="/admin/audit">
+          <Link className="fw-link" href={adminPath("audit")}>
             View audit log  →
           </Link>
         </div>
@@ -663,7 +663,7 @@ export function PlatformOverview({ data }: { data: AdminData }) {
                     </td>
                     <td>{date && ago(date)}</td>
                     <td>
-                      <Link className="fw-link" href={"/admin/" + target}>
+                      <Link className="fw-link" href={adminPath(target)}>
                         Review  →
                       </Link>
                     </td>

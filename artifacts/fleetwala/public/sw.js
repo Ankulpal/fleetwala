@@ -1,8 +1,9 @@
-const CACHE_NAME = 'fleetwala-static-v3-pilot';
-const SHELL_ASSETS = ['/download', '/manifest.webmanifest', '/favicon.svg'];
+const CACHE_NAME = 'fleetwala-static-v4-p16-1';
+const SHELL_ASSETS = ['/manifest.webmanifest', '/favicon.svg?v=2'];
 
 const PRIVATE_PREFIXES = [
   '/api',
+  '/operations/',
   '/admin',
   '/employer',
   '/auth/',
@@ -54,7 +55,6 @@ self.addEventListener('fetch', (event) => {
   if (PRIVATE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
   if (url.pathname.toLowerCase().endsWith('.apk')) return;
 
-  // Network-first for HTML & static assets so updates deploy cleanly without stale bundles
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -71,7 +71,7 @@ self.addEventListener('fetch', (event) => {
           const shell = await caches.match('/');
           if (shell) return shell;
         }
-        return new Response('Offline — reconnect to load live delivery jobs.', {
+        return new Response('Offline — reconnect to load FleetWala.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
