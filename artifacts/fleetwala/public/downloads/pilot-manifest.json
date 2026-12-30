@@ -1,0 +1,23 @@
+﻿{
+    "appName":  "FleetWala",
+    "packageId":  "com.fleetwala.seeker",
+    "channel":  "pilot",
+    "versionName":  "1.0.4",
+    "versionCode":  5,
+    "fileName":  "FleetWala-1.0.4-pilot.apk",
+    "downloadUrl":  "/downloads/FleetWala-1.0.4-pilot.apk",
+    "apkPublished":  true,
+    "qrPublished":  false,
+    "sizeBytes":  56026675,
+    "sizeLabel":  "53.43 MB",
+    "buildDate":  "2026-12-30",
+    "minAndroid":  "Android 7.0+ (API 24+)",
+    "sha256":  "c489780363704029f32bba16326660e8e48d55535abda81dd1747847b585c49c",
+    "publisher":  "FleetWala (Founder: Ankul Pal, India)",
+    "changelog":  [
+                      "Added bundled English \u0026 Hindi Privacy, Terms, Refund, Delete Account, Support \u0026 Community Guidelines accessible before sign-up and under Profile -\u003e Help \u0026 Legal.",
+                      "Fixed interview response parameter mapping (p_worker_note) and 6-argument job report RPC compatibility.",
+                      "Fixed narrow-screen (320px-412px) onboarding header layout.",
+                      "Verified mandatory mobile verification, private resume upload (PDF/DOC/DOCX up to 5 MB), manual city/locality picker, and PAYMENTS_ENABLED=false free launch access."
+                  ]
+}

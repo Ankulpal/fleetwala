@@ -1,3 +1,5 @@
+const AdminSeekers = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSeekers})));
+const AdminSettings = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSettings})));
 import { type ReactNode, Suspense, lazy, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Switch, useLocation, Router as WouterRouter, Redirect } from 'wouter';
@@ -44,9 +46,15 @@ const AdminSupport = lazy(() => import('@/pages/admin').then((m) => ({ default: 
 
 const PrivacyPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.TermsPage })));
+const RefundPolicyPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.RefundPolicyPage })));
+const DeleteAccountPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.DeleteAccountPage })));
+const CommunityGuidelinesPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.CommunityGuidelinesPage })));
 const SupportPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.SupportPage })));
 const HelpPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.HelpPage })));
+const DownloadPage = lazy(() => import('@/pages/download').then((m) => ({ default: m.DownloadPage })));
+const InviteAcceptPage = lazy(() => import('@/pages/auth/invite').then((m) => ({ default: m.InviteAcceptPage })));
 
+const FirstLaunch = lazy(() => import('@/launch/FirstLaunch'));
 const LoginPage = lazy(() => import('@/pages/auth/login').then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import('@/pages/auth/signup').then((m) => ({ default: m.SignupPage })));
 const VerifyEmailPage = lazy(() => import('@/pages/auth/verify-email').then((m) => ({ default: m.VerifyEmailPage })));
@@ -79,7 +87,7 @@ function RouteFallback() {
 
 function isPublic(loc: string) {
   return (
-    loc === '/welcome' ||
+    loc === '/download' ||
     loc === '/login' ||
     loc === '/signup' ||
     loc === '/verify-email' ||
@@ -87,10 +95,13 @@ function isPublic(loc: string) {
     loc === '/forgot-password' ||
     loc === '/reset-password' ||
     loc === '/auth/callback' ||
-    loc === '/onboarding/worker' ||
+    loc.startsWith('/invite/') ||
     loc === '/onboarding/employer' ||
     loc === '/privacy' ||
     loc === '/terms' ||
+    loc === '/refund-policy' ||
+    loc === '/delete-account' ||
+    loc === '/community-guidelines' ||
     loc === '/support' ||
     loc === '/contact' ||
     loc === '/help' ||
@@ -99,16 +110,34 @@ function isPublic(loc: string) {
   );
 }
 
-function isIndexablePublicRoute(loc: string) {
+function isLegacyWorkerWebRoute(loc: string) {
   return (
-    loc === '/' ||
     loc === '/welcome' ||
+    loc === '/first-launch' ||
+    loc === '/worker' ||
     loc === '/jobs' ||
     loc.startsWith('/jobs/') ||
+    loc === '/saved' ||
+    loc === '/applications' ||
+    loc === '/interviews' ||
+    loc === '/messages' ||
+    loc === '/notifications' ||
+    loc === '/profile' ||
+    loc === '/settings' ||
+    loc === '/onboarding/worker'
+  );
+}
+
+function isIndexablePublicRoute(loc: string) {
+  return (
+    loc === '/download' ||
     loc === '/privacy' ||
     loc === '/terms' ||
-    loc === '/help' ||
+    loc === '/refund-policy' ||
+    loc === '/delete-account' ||
+    loc === '/community-guidelines' ||
     loc === '/support' ||
+    loc === '/help' ||
     loc === '/faq' ||
     loc.startsWith('/legal')
   );
@@ -122,7 +151,7 @@ function RootIndexRoute() {
   if (session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
     return <Redirect to="/employer" />;
   }
-  return <WorkerHome />;
+  return <Redirect to="/download" />;
 }
 
 function Router() {
@@ -130,41 +159,60 @@ function Router() {
   const { ready: authReady, session, roleStatus, logout } = useAuth();
   useEffect(() => {
     const titles: Record<string, string> = {
-      '/': 'Find delivery jobs', '/worker': 'Worker dashboard', '/jobs': 'Search delivery jobs',
-      '/saved': 'Saved jobs', '/applications': 'My applications', '/interviews': 'Interviews',
-      '/messages': 'Messages', '/notifications': 'Notifications', '/profile': 'My profile',
-      '/settings': 'Privacy and settings', '/support': 'Help, grievance and safety',
-      '/contact': 'Contact support', '/help': 'Help center', '/faq': 'Frequently asked questions',
+      '/download': 'Download FleetWala Android App (Pilot)',
+      '/': 'Download FleetWala Android App',
       '/employer': 'Hiring overview', '/employer/jobs': 'Manage jobs',
       '/employer/applicants': 'Applicants', '/employer/candidates': 'Candidate discovery',
       '/employer/interviews': 'Employer interviews', '/employer/notifications': 'Employer notifications',
       '/employer/company': 'Company profile',
       '/employer/billing': 'Billing policy', '/employer/team': 'Employer team',
       '/employer/messages': 'Employer messages',
-      '/admin': 'Trust overview', '/admin/jobs': 'Job moderation',
+      '/admin/seekers':'Job seekers', '/admin/settings':'Admin settings', '/admin': 'Platform overview', '/admin/jobs': 'Job moderation',
       '/admin/employers': 'Employer verification', '/admin/reports': 'Safety reports',
       '/admin/audit': 'Audit log', '/admin/support': 'Support queue',
-      '/welcome': 'Delivery-only hiring platform', '/login': 'Sign in', '/signup': 'Create account',
+      '/login': 'Employer & Admin sign in', '/signup': 'Employer registration',
       '/verify-email': 'Verify your email', '/verify-mobile': 'Verify your mobile number', '/forgot-password': 'Reset password',
       '/reset-password': 'Set new password', '/auth/callback': 'Signing in',
-      '/onboarding/worker': 'Worker setup', '/onboarding/employer': 'Employer setup',
+      '/onboarding/employer': 'Employer setup',
       '/terms': 'Terms of service', '/privacy': 'Privacy policy',
+      '/refund-policy': 'Refund & free-access policy',
+      '/delete-account': 'Account & data deletion',
+      '/community-guidelines': 'Community guidelines & safety',
+      '/support': 'Help, grievance and safety',
+      '/contact': 'Contact support', '/help': 'Help center', '/faq': 'Frequently asked questions',
       '/legal/terms': 'Terms of service', '/legal/privacy': 'Privacy policy',
     };
-    const title = `${titles[loc] ?? (loc.startsWith('/jobs/') ? 'Delivery job details' : 'Page not found')} · FleetWala`;
+    const title = `${titles[loc] ?? (loc.startsWith('/invite/') ? 'Accept team invitation' : 'FleetWala')} · FleetWala`;
     document.title = title;
     document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
     document.querySelector('meta[name="description"]')?.setAttribute(
-      'content', `${titles[loc] ?? 'Delivery hiring'} on FleetWala — India's delivery-only hiring marketplace.`,
+      'content', `${titles[loc] ?? 'FleetWala'} — India's delivery, warehouse & driver hiring marketplace.`,
     );
     document.querySelector('meta[name="robots"]')?.setAttribute(
       'content', isIndexablePublicRoute(loc) ? 'index, follow' : 'noindex, nofollow',
     );
+    const canonicalPath = isIndexablePublicRoute(loc) ? loc : '/download';
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `https://fleetwala.app${canonicalPath}`;
   }, [loc]);
 
+  // Disable job-seeker browser UI and redirect legacy worker routes to the public Android /download page
+  if (isLegacyWorkerWebRoute(loc)) {
+    return <Redirect to="/download" />;
+  }
+
   const isLegalOrSupport =
+    loc === '/download' ||
     loc === '/privacy' ||
     loc === '/terms' ||
+    loc === '/refund-policy' ||
+    loc === '/delete-account' ||
+    loc === '/community-guidelines' ||
     loc === '/support' ||
     loc === '/contact' ||
     loc === '/help' ||
@@ -187,7 +235,7 @@ function Router() {
       <RoutedErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Switch>
-            <Route path="/welcome" component={Welcome} />
+            <Route path="/download" component={DownloadPage} />
             <Route path="/login" component={LoginPage} />
             <Route path="/signup" component={SignupPage} />
             <Route path="/verify-email" component={VerifyEmailPage} />
@@ -195,14 +243,19 @@ function Router() {
             <Route path="/forgot-password" component={ForgotPasswordPage} />
             <Route path="/reset-password" component={ResetPasswordPage} />
             <Route path="/auth/callback" component={AuthCallbackPage} />
-            <Route path="/onboarding/worker" component={WorkerOnboardingPage} />
+            <Route path="/invite/:token" component={InviteAcceptPage} />
             <Route path="/onboarding/employer" component={EmployerOnboardingPage} />
             <Route path="/privacy" component={PrivacyPage} />
             <Route path="/terms" component={TermsPage} />
+            <Route path="/refund-policy" component={RefundPolicyPage} />
+            <Route path="/delete-account" component={DeleteAccountPage} />
+            <Route path="/community-guidelines" component={CommunityGuidelinesPage} />
             <Route path="/support" component={SupportPage} />
             <Route path="/contact" component={SupportPage} />
             <Route path="/help" component={HelpPage} />
             <Route path="/faq" component={HelpPage} />
+            <Route path="/legal/privacy" component={PrivacyPage} />
+            <Route path="/legal/terms" component={TermsPage} />
             <Route path="/legal/:doc" component={Legal} />
             <Route component={NotFound} />
           </Switch>
@@ -281,6 +334,8 @@ function Router() {
             </Route>
 
             {/* Protected Admin Routes */}
+            <Route path="/admin/seekers"><ProtectedAdminRoute><AdminSeekers /></ProtectedAdminRoute></Route>
+            <Route path="/admin/settings"><ProtectedAdminRoute><AdminSettings /></ProtectedAdminRoute></Route>
             <Route path="/admin">
               <ProtectedAdminRoute><AdminOverview /></ProtectedAdminRoute>
             </Route>

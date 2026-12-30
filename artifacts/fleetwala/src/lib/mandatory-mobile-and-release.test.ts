@@ -162,4 +162,74 @@ describe('Mandatory Verified Mobile & Pre-Production Release Hardening', () => {
     assert.ok(supabaseSrc.includes('VITE_API_BASE_URL'));
     assert.ok(supabaseSrc.includes('VITE_API_URL'));
   });
+
+  it('8. Employer mandatory mobile verification blocks direct /employer/* access and payments stay strictly disabled', () => {
+    const guardsSrc = readSrc('src/components/route-guards.tsx');
+    assert.ok(guardsSrc.includes('view-employer-mobile-required'), 'ProtectedEmployerRoute must block unverified employers');
+    assert.ok(guardsSrc.includes('/verify-mobile?next='));
+
+    const loginSrc = readSrc('src/pages/auth/login.tsx');
+    const signupSrc = readSrc('src/pages/auth/signup.tsx');
+    const cbSrc = readSrc('src/pages/auth/callback.tsx');
+    const empBlock = loginSrc.slice(loginSrc.indexOf("status.role === 'employer'"), loginSrc.indexOf("} else {", loginSrc.indexOf("status.role === 'employer'")));
+    assert.ok(empBlock.includes('if (!status.phoneVerified)'), 'Login employer branch must check !status.phoneVerified even when onboarded');
+    assert.ok(signupSrc.includes('if (!status.phoneVerified)'), 'Signup must gate unverified employers');
+    assert.ok(cbSrc.includes('if (!status.phoneVerified)'), 'OAuth callback must gate unverified employers');
+
+    const flagsSrc = readSrc('../api-server/src/lib/feature-flags.ts');
+    assert.ok(flagsSrc.includes('env.PAYMENTS_ENABLED === "true"'));
+
+    const billingSrc = readSrc('../api-server/src/routes/billing.ts');
+    assert.ok(billingSrc.includes('PAYMENTS_DISABLED'));
+
+    const mig036 = readSrc('../../supabase/migrations/036_production_hardening_payments_off_and_workflows.sql');
+    assert.ok(mig036.includes('trg_enforce_payments_disabled_on_orders'));
+    assert.ok(mig036.includes('get_applicant_documents'));
+  });
+
+  it('9. FW-BUG-009 guard: vite.config.ts blocks localhost/isolated prod builds and render.yaml locks PAYMENTS_ENABLED=false', () => {
+    const viteCfg = readSrc('vite.config.ts');
+    assert.ok(viteCfg.includes('VITE_API_BASE_URL'));
+    assert.ok(viteCfg.includes('VITE_API_URL'));
+    assert.ok(viteCfg.includes('VITE_PAYMENTS_ENABLED'));
+    assert.ok(viteCfg.includes('[FW-BUILD-GUARD]'));
+    assert.ok(viteCfg.includes('isLocalHost'));
+    assert.ok(viteCfg.includes("command === 'build' && !allowLocalBuild"));
+
+    const renderYaml = readSrc('../../render.yaml');
+    assert.ok(renderYaml.includes('PAYMENTS_ENABLED'));
+    assert.ok(renderYaml.includes('"false"'));
+
+    const envEx = readSrc('../../.env.example');
+    assert.equal(envEx.includes('staging.fleetwala.com'), false, 'Unverified staging.fleetwala.com must be removed from .env.example');
+    assert.ok(envEx.includes('https://fleetwala.app'));
+  });
+
+  it('10. FW-P16 access model: web job-seeker UI redirects to /download, invite links & all 6 EN/HI policies exist without draft placeholders', () => {
+    const appSrc = readSrc('src/App.tsx');
+    for (const r of ['/download', '/invite/:token', '/privacy', '/terms', '/refund-policy', '/delete-account', '/community-guidelines', '/support']) {
+      assert.ok(appSrc.includes(r), `App.tsx must mount ${r}`);
+    }
+    assert.ok(appSrc.includes('isLegacyWorkerWebRoute'), 'Legacy worker web routes must redirect to /download');
+
+    const policySrc = readSrc('src/lib/policy-content.ts');
+    assert.equal(policySrc.includes('OWNER ACTION REQUIRED'), false, 'No OWNER ACTION REQUIRED placeholders allowed in published policies');
+    assert.equal(policySrc.includes('DRAFT FOR OPERATIONAL'), false, 'No DRAFT banner text allowed in published policies');
+    assert.ok(policySrc.includes('does not currently charge candidates or employers'));
+    assert.ok(policySrc.includes('कोई शुल्क नहीं लेता है'));
+
+    const legalSrc = readSrc('src/pages/legal.tsx');
+    assert.equal(legalSrc.includes('OWNER ACTION REQUIRED'), false, 'legal.tsx must have zero placeholder markers');
+    assert.ok(legalSrc.includes('submitLiveAccountDeletionRequest'));
+
+    const signupSrc = readSrc('src/pages/auth/signup.tsx');
+    assert.ok(signupSrc.includes('banner-worker-use-app'), 'Web signup must direct job seekers to Android app');
+    assert.ok(signupSrc.includes("navigate('/download?from=web-login')"));
+
+    const mig037 = readSrc('../../supabase/migrations/037_pilot_access_invites_and_deletion.sql');
+    assert.ok(mig037.includes('create_employer_team_invitation_link'));
+    assert.ok(mig037.includes('accept_employer_team_invitation'));
+    assert.ok(mig037.includes('submit_account_deletion_request'));
+    assert.ok(mig037.includes('execute_self_account_deletion'));
+  });
 });

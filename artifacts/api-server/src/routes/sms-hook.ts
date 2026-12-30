@@ -15,6 +15,7 @@ import {
   defaultPostgresSmsSecurityStore,
   type SmsSecurityStore,
 } from "../lib/sms-security-store";
+import { isPaymentsEnabled } from "../lib/feature-flags";
 
 const INDIAN_E164_RX = /^\+91[6-9]\d{9}$/;
 const HOOK_MAX_AGE_SECONDS = 300;
@@ -39,6 +40,7 @@ export interface AuthCapabilitiesPayload {
   simulated: boolean;
   otpLength: number;
   resendCooldownSeconds: number;
+  paymentsEnabled: boolean;
 }
 
 export function maskPhone(e164: string): string {
@@ -67,6 +69,8 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
   const hasHookSecret = Boolean(env.SUPABASE_AUTH_SMS_HOOK_SECRET?.trim());
   const cooldownSec = positiveIntEnv(env.SMS_RESEND_COOLDOWN_SECONDS, DEFAULT_COOLDOWN_SECONDS);
 
+  const paymentsEnabled = isPaymentsEnabled(env);
+
   if (!flagEnabled) {
     return {
       phoneAuthEnabled: false,
@@ -75,6 +79,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
       simulated: false,
       otpLength: 6,
       resendCooldownSeconds: cooldownSec,
+      paymentsEnabled,
     };
   }
 
@@ -94,6 +99,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
       simulated: false,
       otpLength: 6,
       resendCooldownSeconds: cooldownSec,
+      paymentsEnabled,
     };
   }
 
@@ -107,6 +113,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
         simulated: false,
         otpLength: 6,
         resendCooldownSeconds: cooldownSec,
+        paymentsEnabled,
       };
     }
 
@@ -124,6 +131,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
       simulated: check.mode === "test",
       otpLength: 6,
       resendCooldownSeconds: cooldownSec,
+      paymentsEnabled,
     };
   }
 
@@ -136,6 +144,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
       simulated: false,
       otpLength: 6,
       resendCooldownSeconds: cooldownSec,
+      paymentsEnabled,
     };
   }
 
@@ -151,6 +160,7 @@ export function resolveAuthCapabilities(env: NodeJS.ProcessEnv = process.env): A
     simulated: localTestAllowed,
     otpLength: 6,
     resendCooldownSeconds: cooldownSec,
+    paymentsEnabled,
   };
 }
 

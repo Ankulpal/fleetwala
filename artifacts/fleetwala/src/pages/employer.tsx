@@ -1,3 +1,10 @@
+import {Records} from '@/components/records';
+import {TeamRoster,BillingHistory} from '@/components/organization';
+import {active as activeJob} from '@/lib/workspace-data';
+import {HiringOverview} from '@/components/overview';
+import {useSearch} from 'wouter';
+import {shortlisted} from '@/lib/workspace-data';
+import {initials} from '@/lib/format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
@@ -41,7 +48,7 @@ import type {
   AppStatus, Candidate, EmployerStatus, Interview, Job, JobCategory,
   JobStatus, Notice, ScreeningQuestion, TeamMember, Thread, WorkerProfile,
 } from '@/lib/types';
-import { getSupabase, liveMode, useSession } from '@/lib/supabase';
+import { getSupabase, liveMode, useSession, fetchBillingStatus, type BillingStatus } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { resolveAccountIdentity } from '@/lib/identity';
 import { useI18n } from '@/lib/i18n';
@@ -52,6 +59,11 @@ import {
   getLiveNotifications, isVerifiedMobileRequiredError, markAllLiveNotificationsRead, markLiveNotificationRead,
   scheduleLiveInterview, sendLiveMessage, setLiveApplicationStatus, submitLiveJobDraft,
   updateLiveEmployerJobState, updateLiveInterviewOutcome, updateLiveJobDraft,
+  getLiveRecruiterNotes, saveLiveRecruiterNote,
+  getLiveSavedCandidates, toggleLiveSavedCandidate,
+  getLiveApplicantDocuments, createPrivateDocumentSignedUrl,
+  rescheduleLiveInterview, updateLiveEmployerProfile,
+  type ApplicantDocumentRow,
   type LiveApplicant,
 } from '@/lib/repo';
 
@@ -193,107 +205,12 @@ export function EmployerOverview() {
   const { user, roleStatus } = useAuth();
   const { lang } = useI18n();
   const identity = resolveAccountIdentity({ user, roleStatus, lang });
-  const [dateRange, setDateRange] = useState<'today' | '7d' | '30d' | 'all'>('30d');
-  const recruiterMobileMissing = isLive && Boolean(user) && !roleStatus.isAdmin && !roleStatus.phoneVerified;
-
-  const filteredApps = useMemo(() => {
-    if (dateRange === 'all') return apps;
-    const days = dateRange === 'today' ? 1 : dateRange === '7d' ? 7 : 30;
-    const cutoff = Date.now() - days * 86400000;
-    return apps.filter((a) => new Date(a.created_at).getTime() >= cutoff);
-  }, [apps, dateRange]);
-
-  const by = (s: AppStatus) => filteredApps.filter((a) => a.status === s).length;
-  const funnel: [string, number][] = [
-    ['Applied', filteredApps.length],
-    ['Viewed', filteredApps.filter((a) => a.status === 'viewed' || a.history.some((h) => h.status === 'viewed')).length],
-    ['Shortlisted', filteredApps.filter((a) => ['shortlisted', 'interview_scheduled', 'selected', 'hired', 'joined'].includes(a.status)).length],
-    ['Interview', filteredApps.filter((a) => ['interview_scheduled', 'selected', 'hired', 'joined'].includes(a.status)).length],
-    ['Selected / Hired', filteredApps.filter((a) => ['selected', 'hired', 'joined'].includes(a.status)).length],
-    ['Joined', by('joined')],
-  ];
-  const max = Math.max(1, funnel[0][1]);
-
-  return (
-    <div className="space-y-6">
-      {isLive && !loading && !liveOrg && <OrgRequiredBanner />}
-      {recruiterMobileMissing && <RecruiterMobileRequiredBanner returnPath="/employer" />}
-
-      <PageHeader
-        eyebrow={`${orgName} · Employer`}
-        title={!identity.isFallback ? `Welcome, ${identity.displayName}` : 'Hiring overview'}
-        description={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            Verification: <StatusPill status={employer?.status ?? 'unverified'} />
-            <span className="text-xs text-muted-foreground">· {interviews.filter((i) => i.status === 'scheduled' || i.status === 'accepted').length} upcoming interviews</span>
-          </span>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={dateRange} onValueChange={(v) => setDateRange(v as typeof dateRange)}>
-              <SelectTrigger className="h-9 w-[135px] text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="today">Today</SelectItem>
-                <SelectItem value="7d">Last 7 days</SelectItem>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="all">All time</SelectItem>
-              </SelectContent>
-            </Select>
-            <Link href="/employer/jobs" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground" data-testid="link-post-job">
-              <Plus className="h-4 w-4" /> Post Delivery Job
-            </Link>
-          </div>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Live jobs" value={jobs.filter((j) => j.status === 'approved').length} hint={`${jobs.filter((j) => j.status === 'pending').length} in moderation`} testId="stat-live-jobs" />
-        <Stat label="New applicants" value={by('applied')} hint={`Selected range (${dateRange})`} />
-        <Stat label="Shortlisted & Int." value={by('shortlisted') + by('interview_scheduled')} hint="Active discussions" />
-        <Stat label="Hired / Joined" value={by('hired') + by('joined')} hint={isLive ? 'Live funnel' : 'Pilot funnel'} />
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
-        <section className="rounded-2xl border bg-card p-5 shadow-xs">
-          <h2 className="font-bold">7-Stage Hiring Conversion Funnel</h2>
-          <div className="mt-4 space-y-3">
-            {funnel.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[110px_1fr_36px] items-center gap-3 text-xs sm:text-sm">
-                <span className="text-muted-foreground">{k}</span>
-                <div className="h-5 overflow-hidden rounded bg-muted">
-                  <div className="h-full origin-left bg-primary transition-transform duration-500" style={{ transform: `scaleX(${v / max})` }} />
-                </div>
-                <span className="text-right font-mono font-bold">{v}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Latest Applicants</h2>
-            <Link href="/employer/applicants" className="text-xs font-semibold text-primary underline">Open Pipeline →</Link>
-          </div>
-          <ul className="mt-3 divide-y text-sm">
-            {[...filteredApps].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0, 6).map((a) => (
-              <li key={a.id} className="flex items-center justify-between py-2.5 gap-2">
-                <span className="min-w-0">
-                  <span className="font-mono font-semibold text-xs block">
-                    {'candidate_code' in a ? (a as LiveApplicant).candidate_code : (a.candidate_id === 'me' ? 'Worker' : a.candidate_id.toUpperCase())}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {'job_title' in a ? (a as LiveApplicant).job_title : jobs.find((j) => j.id === a.job_id)?.title}
-                  </span>
-                </span>
-                <StatusPill status={a.status} />
-              </li>
-            ))}
-            {filteredApps.length === 0 && <li className="py-6 text-center text-xs text-muted-foreground">No applicants in this date window.</li>}
-          </ul>
-        </section>
-      </div>
-    </div>
-  );
+  if (loading) return <p role="status">Loading your hiring overview…</p>
+  return <>
+    {isLive && !liveOrg && <OrgRequiredBanner />}
+    {isLive && user && !roleStatus.isAdmin && !roleStatus.phoneVerified && <RecruiterMobileRequiredBanner returnPath="/employer" />}
+    <HiringOverview firstName={identity.firstName} jobs={jobs} apps={apps} interviews={interviews}/>
+  </>
 }
 
 const JOB_TEMPLATES = [
@@ -307,7 +224,7 @@ const JOB_TEMPLATES = [
     max_salary: '25000',
     fuel_allowance: true,
     licence_required: true,
-    description: 'Deliver prepaid & COD parcels cleanly across designated hub zones with timely daily route completion and digital POD.',
+    description: 'Deliver prepaid & COD parcels across designated hub zones with timely daily route completion and digital POD.',
   },
   {
     name: 'Quick-Commerce Grocery Rider',
@@ -319,7 +236,7 @@ const JOB_TEMPLATES = [
     max_salary: '22000',
     fuel_allowance: false,
     licence_required: false,
-    description: 'Pick up packed grocery orders from the neighborhood store and deliver within 3–4 km routes cleanly.',
+    description: 'Pick up packed grocery orders from the neighborhood store and deliver within 3–4 km routes.',
   },
   {
     name: 'Company EV Fleet Rider',
@@ -566,7 +483,7 @@ function JobDialog({
             toast({ title: 'Saved draft, submission note', description: sub.error, variant: 'destructive' });
             return;
           }
-          toast({ title: 'Submitted for review', description: 'Sent cleanly to moderation queue.' });
+          toast({ title: 'Submitted for review', description: 'Your listing is awaiting review.' });
         } else {
           toast({ title: job?.id ? 'Draft updated' : 'Draft saved', description: v.title });
         }
@@ -896,7 +813,7 @@ function JobDialog({
                   description: 7,
                 };
                 if (firstKey && stepMap[firstKey]) setStep(stepMap[firstKey]);
-                const firstMsg = (errs as Record<string, { message?: string }>)[firstKey]?.message || 'Complete required fields cleanly.';
+                const firstMsg = (errs as Record<string, { message?: string }>)[firstKey]?.message || 'Fill in the required fields.';
                 toast({ title: 'Validation needed', description: firstMsg, variant: 'destructive' });
               })}
               data-testid="button-save-draft"
@@ -916,7 +833,7 @@ function JobDialog({
                   description: 7,
                 };
                 if (firstKey && stepMap[firstKey]) setStep(stepMap[firstKey]);
-                const firstMsg = (errs as Record<string, { message?: string }>)[firstKey]?.message || 'Complete required fields cleanly.';
+                const firstMsg = (errs as Record<string, { message?: string }>)[firstKey]?.message || 'Fill in the required fields.';
                 toast({ title: 'Validation needed', description: firstMsg, variant: 'destructive' });
               })}
               data-testid="button-submit-job"
@@ -943,7 +860,16 @@ export function EmployerJobs() {
   const [editing, setEditing] = useState<Job | undefined>();
   const [open, setOpen] = useState(false);
 
+  const params = new URLSearchParams(useSearch());
+  const focusJob=params.get('id')
+  useEffect(()=>{
+    if(!loading && params.get('new') === '1' && (!isLive || liveOrg)){
+      setOpen(true)
+      navigate('/employer/jobs',{replace:true})
+    }
+  },[loading,liveOrg,params.get('new')])
   const list = jobs.filter((j) => {
+    if(focusJob)return j.id===focusJob
     if (filter === 'all') return true;
     if (filter === 'flagged') return Boolean(j.is_flagged);
     return j.status === filter;
@@ -995,9 +921,9 @@ export function EmployerJobs() {
       {recruiterMobileMissing && <RecruiterMobileRequiredBanner returnPath="/employer/jobs" />}
       <PageHeader
         eyebrow={orgName}
-        title="Delivery Jobs"
-        description="Use the 7-step delivery wizard, reusable templates, or duplicate past listings. Submitted jobs publish after moderation."
-        actions={<Button onClick={handleNewJobClick} data-testid="button-new-job"><Plus className="mr-1.5 h-4 w-4" /> New job</Button>}
+        title="Jobs"
+        description="Manage openings, check progress and review new applications."
+        actions={<Button onClick={handleNewJobClick} data-testid="button-new-job"><Plus className="mr-1.5 h-4 w-4" /> Post a job</Button>}
       />
 
       <div className="scrollbar-none mb-4 flex gap-1.5 overflow-x-auto pb-1">
@@ -1006,7 +932,7 @@ export function EmployerJobs() {
           return (
             <button
               key={s}
-              onClick={() => setFilter(s)}
+              onClick={() => {if(focusJob)navigate("/employer/jobs"); setFilter(s)}}
               className={cn('shrink-0 rounded-full border px-3 py-1 text-xs font-medium capitalize', filter === s ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
               data-testid={`filter-job-${s}`}
             >
@@ -1047,11 +973,11 @@ export function EmployerJobs() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Job</TableHead>
+                  <TableHead>Job title</TableHead>
                   <TableHead>Pay</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Applicants</TableHead>
-                  <TableHead>Closes</TableHead>
+                  <TableHead>Shortlisted</TableHead><TableHead>Closes</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1065,7 +991,8 @@ export function EmployerJobs() {
                     </TableCell>
                     <TableCell className="font-mono text-xs">{salaryRange(j)}</TableCell>
                     <TableCell><StatusPill status={j.status} testId={`status-job-${j.id}`} /></TableCell>
-                    <TableCell className="font-mono text-xs">{apps.filter((a) => a.job_id === j.id).length}</TableCell>
+                    <TableCell className="font-mono text-xs"><Link className="fw-link" href={'/employer/applicants?job='+j.id}>{apps.filter((a) => a.job_id === j.id).length}</Link></TableCell>
+                    <TableCell>{apps.filter(a=>a.job_id===j.id&&shortlisted(a.status)).length}</TableCell>
                     <TableCell className="text-xs">{istDate(j.expires_at)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
@@ -1113,24 +1040,75 @@ const NEXT: Record<AppStatus, AppStatus[]> = {
   withdrawn: [],
 };
 
-const PIPELINE_COLUMNS: AppStatus[] = ['applied', 'viewed', 'shortlisted', 'interview_scheduled', 'selected', 'hired', 'joined'];
+const PIPELINE_COLUMNS = [
+  {label:'Applied', stages:['applied','viewed'],color:'#4154ee'},
+  {label:'Shortlisted', stages:['shortlisted'],color:'#f8b400'},
+  {label:'Interview', stages:['interview_scheduled','selected'],color:'#8952e7'},
+  {label:'Hired', stages:['hired','joined'],color:'#008266'},
+];
 const NOTES_STORAGE_KEY = 'fleetwala.v2.recruiter_notes';
 
 export function EmployerApplicants() {
-  const { state, jobs, apps, actions, orgName, isLive, refreshLive } = useEmployer();
+  const { state, jobs, apps, actions, liveOrg, orgName, isLive, refreshLive } = useEmployer();
   const { roleStatus } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const recruiterMobileMissing = isLive && !roleStatus.isAdmin && !roleStatus.phoneVerified;
-  const [jobFilter, setJobFilter] = useState('all');
-  const [viewMode, setViewMode] = useState<'list' | 'pipeline'>('list');
+  const search=useSearch()
+  const [jobFilter,setJobFilter]=useState('all')
+  const [stageFilter, setStageFilter] = useState<'all' | AppStatus>('all')
+  const [appQuery, setAppQuery] = useState('')
+  const [focused,setFocused]=useState('')
+  const [viewMode,setViewMode]=useState<'list'|'pipeline'>('pipeline')
+  useEffect(()=>{
+    const q=new URLSearchParams(search)
+    setJobFilter(q.get('job')||'all')
+    setFocused(q.get('id')||'')
+    setViewMode(q.get('id')?'list':'pipeline')
+  },[search])
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [notesMap, setNotesMap] = useState<Record<string, string>>(() => {
-    try { return JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '{}'); } catch { return {}; }
-  });
+  const [notesMap, setNotesMap] = useState<Record<string, string>>({});
   const [noteAppId, setNoteAppId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [inviteApp, setInviteApp] = useState<{ id: string; label: string; jobTitle: string } | null>(null);
+  const [resumeApp, setResumeApp] = useState<{ id: string; label: string; jobTitle: string; detail: string } | null>(null);
+  const [resumeDocs, setResumeDocs] = useState<ApplicantDocumentRow[] | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [resumeLoading, setResumeLoading] = useState(false);
+
+  useEffect(() => {
+    if (isLive && liveOrg?.id) {
+      getLiveRecruiterNotes(liveOrg.id).then(setNotesMap);
+    }
+  }, [isLive, liveOrg?.id]);
+
+  const openResumeDrawer = async (id: string, label: string, jobTitle: string, detail: string) => {
+    setResumeApp({ id, label, jobTitle, detail });
+    setResumeDocs(null);
+    setResumeError(null);
+    if (!isLive) {
+      setResumeDocs([]);
+      return;
+    }
+    setResumeLoading(true);
+    const res = await getLiveApplicantDocuments(id);
+    setResumeLoading(false);
+    if (!res.ok) {
+      setResumeError(res.error || 'Could not load documents.');
+      setResumeDocs([]);
+      return;
+    }
+    setResumeDocs(res.data ?? []);
+  };
+
+  const openSignedDocument = async (storagePath: string) => {
+    const res = await createPrivateDocumentSignedUrl(storagePath);
+    if (!res.ok || !res.data) {
+      toast({ title: 'Resume access denied', description: res.error || 'Unable to generate temporary download link.', variant: 'destructive' });
+      return;
+    }
+    window.open(res.data, '_blank', 'noopener,noreferrer');
+  };
 
   const [scheduleApp, setScheduleApp] = useState<{ id: string; label: string; jobTitle: string } | null>(null);
   const [schedDate, setSchedDate] = useState(() => new Date(Date.now() + 86400000).toISOString().slice(0, 16));
@@ -1141,16 +1119,30 @@ export function EmployerApplicants() {
   const [schedBusy, setSchedBusy] = useState(false);
 
   const list = apps
-    .filter((a) => jobFilter === 'all' || a.job_id === jobFilter)
+    .filter((a) => {
+      if (focused && a.id !== focused) return false;
+      if (jobFilter !== 'all' && a.job_id !== jobFilter) return false;
+      if (stageFilter !== 'all' && a.status !== stageFilter) return false;
+      if (appQuery.trim()) {
+        const hay = `${'candidate_code' in a ? (a as LiveApplicant).candidate_code : ''} ${'job_title' in a ? (a as LiveApplicant).job_title : ''} ${'worker_summary' in a ? (a as LiveApplicant).worker_summary : ''}`.toLowerCase();
+        if (!hay.includes(appQuery.trim().toLowerCase())) return false;
+      }
+      return true;
+    })
     .sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
 
-  const savePrivateNote = () => {
+  const savePrivateNote = async () => {
     if (!noteAppId) return;
-    const next = { ...notesMap, [noteAppId]: noteDraft.trim() };
-    setNotesMap(next);
-    try { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    if (isLive) {
+      const res = await saveLiveRecruiterNote(noteAppId, noteDraft);
+      if (!res.ok) {
+        toast({ title: 'Could not save note', description: res.error, variant: 'destructive' });
+        return;
+      }
+    }
+    setNotesMap((prev) => ({ ...prev, [noteAppId]: noteDraft.trim() }));
     setNoteAppId(null);
-    toast({ title: 'Private recruiter note saved', description: 'Visible only inside your employer workspace.' });
+    toast({ title: 'Private recruiter note saved', description: 'Persisted securely inside your employer workspace.' });
   };
 
   const handleStatusChange = async (appId: string, status: AppStatus, label: string) => {
@@ -1213,7 +1205,7 @@ export function EmployerApplicants() {
       toast({ title: 'Could not schedule interview', description: res.error, variant: 'destructive' });
       return;
     }
-    toast({ title: 'Interview scheduled', description: `${scheduleApp.label} notified cleanly.` });
+    toast({ title: 'Interview scheduled', description: `${scheduleApp.label} has been notified.` });
     setScheduleApp(null);
     setSchedLoc('');
     setSchedNote('');
@@ -1225,23 +1217,45 @@ export function EmployerApplicants() {
       {recruiterMobileMissing && <RecruiterMobileRequiredBanner returnPath="/employer/applicants" />}
       <PageHeader
         eyebrow={orgName}
-        title="Applicants & Hiring Pipeline"
-        description="Manage candidates cleanly across 7 hiring stages with private recruiter notes, interviews, and chat."
+        title="Applicants"
+        description="Review candidates by hiring stage. Open a card for profile details and actions."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border bg-card p-0.5">
               <button type="button" onClick={() => setViewMode('list')} className={cn('rounded-md px-2.5 py-1 text-xs font-semibold', viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>
                 List
               </button>
-              <button type="button" onClick={() => setViewMode('pipeline')} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold', viewMode === 'pipeline' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>
+              <button type="button" onClick={() => {setFocused('');setViewMode('pipeline')}} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold', viewMode === 'pipeline' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>
                 <Kanban className="h-3.5 w-3.5" /> Pipeline
               </button>
             </div>
-            <Select value={jobFilter} onValueChange={setJobFilter}>
+            {focused&&<button className="fw-link" onClick={()=>setFocused('')}>Show all candidates</button>}
+            <Link className="fw-btn hot" href="/employer/candidates">Find candidates</Link>
+            <Select value={jobFilter} onValueChange={v=>{setJobFilter(v);setFocused('')}}>
               <SelectTrigger className="w-52 text-xs" data-testid="select-applicant-job"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All delivery jobs</SelectItem>
                 {jobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Input
+              type="search"
+              value={appQuery}
+              onChange={(e) => setAppQuery(e.target.value)}
+              placeholder="Search candidate or role…"
+              className="h-9 w-48 text-xs"
+              data-testid="input-applicant-search"
+            />
+            <Select value={stageFilter} onValueChange={(v) => setStageFilter(v as 'all' | AppStatus)}>
+              <SelectTrigger className="w-40 text-xs" data-testid="select-applicant-stage"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All stages</SelectItem>
+                <SelectItem value="applied">Applied</SelectItem>
+                <SelectItem value="viewed">Viewed</SelectItem>
+                <SelectItem value="shortlisted">Shortlisted</SelectItem>
+                <SelectItem value="interview_scheduled">Interview</SelectItem>
+                <SelectItem value="hired">Hired</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1261,45 +1275,23 @@ export function EmployerApplicants() {
       {list.length === 0 ? (
         <EmptyState icon={ListChecks} title="No applicants yet" body="Applicants appear once your delivery job is approved and workers apply." />
       ) : viewMode === 'pipeline' ? (
-        <div className="flex gap-3 overflow-x-auto pb-3">
-          {PIPELINE_COLUMNS.map((stage) => {
-            const colApps = list.filter((a) => a.status === stage);
-            return (
-              <div key={stage} className="w-64 shrink-0 rounded-xl border bg-card/70 p-3 space-y-2.5">
-                <div className="flex items-center justify-between border-b pb-2">
-                  <span className="text-xs font-bold capitalize">{stage.replace('_', ' ')}</span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{colApps.length}</span>
-                </div>
-                {colApps.length === 0 ? (
-                  <p className="py-6 text-center text-[11px] text-muted-foreground">Empty stage</p>
-                ) : (
-                  colApps.map((a) => {
-                    const isLiveApp = 'candidate_code' in a;
-                    const label = isLiveApp ? (a as LiveApplicant).candidate_code : (state.candidates.find((x) => x.id === a.candidate_id)?.code || 'FW-APPLICANT');
-                    const jobTitle = isLiveApp ? (a as LiveApplicant).job_title : (jobs.find((j) => j.id === a.job_id)?.title || 'Role');
-                    return (
-                      <div key={a.id} className="rounded-lg border bg-card p-3 text-xs space-y-2 shadow-xs">
-                        <p className="font-mono font-bold">{label}</p>
-                        <p className="truncate text-muted-foreground">{jobTitle}</p>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {NEXT[a.status].slice(0, 2).map((nextStage) => (
-                            <Button
-                              key={nextStage}
-                              size="sm"
-                              variant="outline"
-                              className="h-6 px-2 text-[10px] capitalize"
-                              onClick={() => handleStatusChange(a.id, nextStage, label)}
-                            >
-                              → {nextStage.replace('_', ' ')}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            );
+        <div className="fw-board">
+          {PIPELINE_COLUMNS.map(({label,stages,color})=>{
+            const column=list.filter(a=>stages.includes(a.status))
+            return <section key={label} className="fw-lane">
+              <div className="fw-row"><b><i className="fw-dot" style={{background:color}}/>{label}</b><span className="fw-tag bg-white">{column.length}</span></div>
+              {column.map(a=>{
+                const live = 'candidate_code' in a ? a as LiveApplicant : undefined
+                const name=live?.candidate_code||state.candidates.find(c=>c.id===a.candidate_id)?.code||'Candidate'
+                const job=jobs.find(j=>j.id===a.job_id)
+                return <article className="fw-panel" key={a.id}>
+                  <div className="fw-pair"><span className="fw-avatar indigo">{initials(name)}</span><b>{name}<small>{job?.city}</small></b></div>
+                  <b>{live?.job_title||job?.title}</b><small>{live?.worker_summary||a.status.replaceAll('_',' ')}</small>
+                  <footer><button type="button" className="fw-link" onClick={()=>{setFocused(a.id);setViewMode('list')}}>View profile →</button><small>{ago(a.created_at)}</small></footer>
+                </article>
+              })}
+              {!column.length&&<p className="fw-empty">No candidates here yet</p>}
+            </section>
           })}
         </div>
       ) : (
@@ -1344,6 +1336,15 @@ export function EmployerApplicants() {
                     <TableCell><StatusPill status={a.status} testId={`status-applicant-${a.id}`} /></TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs"
+                          onClick={() => openResumeDrawer(a.id, label, jobTitle, detail)}
+                          data-testid={`button-profile-resume-${a.id}`}
+                        >
+                          Profile &amp; Resume
+                        </Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -1476,6 +1477,44 @@ export function EmployerApplicants() {
       </Dialog>
 
       <InviteApplicantDialog app={inviteApp} open={Boolean(inviteApp)} onOpenChange={(o) => { if (!o) setInviteApp(null); }} onSuccess={refreshLive} />
+
+      {/* Candidate Profile & Authorized Resume Dialog */}
+      <Dialog open={Boolean(resumeApp)} onOpenChange={(o) => !o && setResumeApp(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{resumeApp?.label}</DialogTitle>
+            <DialogDescription>{resumeApp?.jobTitle}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <p className="rounded-lg bg-muted/40 p-3">{resumeApp?.detail}</p>
+            <div className="space-y-2">
+              <p className="font-semibold text-foreground">Authorized Documents / Resume</p>
+              {resumeLoading ? (
+                <p className="text-muted-foreground">Loading candidate documents…</p>
+              ) : resumeError ? (
+                <p className="text-destructive">{resumeError}</p>
+              ) : !resumeDocs || resumeDocs.length === 0 ? (
+                <p className="text-muted-foreground">No resume attached by this candidate.</p>
+              ) : (
+                resumeDocs.map((doc) => (
+                  <div key={doc.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{doc.original_filename}</p>
+                      <p className="text-[11px] text-muted-foreground">{Math.max(1, Math.round(doc.byte_size / 1024))} KB · Private signed access</p>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => openSignedDocument(doc.storage_path)}>
+                      Open
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setResumeApp(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1560,7 +1599,7 @@ function InviteCandidateDialog({
         toast({ title: 'Invitation failed', description: res.error, variant: 'destructive' });
         return;
       }
-      toast({ title: 'Invitation sent', description: `${candidate.code} notified cleanly.` });
+      toast({ title: 'Invitation sent', description: `${candidate.code} has been notified.` });
       onOpenChange(false);
     } finally {
       setSending(false);
@@ -1602,21 +1641,27 @@ function InviteCandidateDialog({
 const SAVED_CANDIDATES_KEY = 'fleetwala.v2.saved_candidates';
 
 export function EmployerCandidates() {
-  const { state, jobs, orgName, isLive } = useEmployer();
+  const { state, jobs, liveOrg, orgName, isLive } = useEmployer();
   const { session } = useSession();
   const { roleStatus } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const recruiterMobileMissing = isLive && !roleStatus.isAdmin && !roleStatus.phoneVerified;
-  const [city, setCity] = useState('Delhi NCR');
+  const [city, setCity] = useState('all');
   const [area, setArea] = useState('all');
+  const [expFilter, setExpFilter] = useState('all');
+  const [candQuery, setCandQuery] = useState('');
   const [savedOnly, setSavedOnly] = useState(false);
   const [compareJobId, setCompareJobId] = useState<string>('none');
   const [liveCandidates, setLiveCandidates] = useState<Candidate[] | null>(null);
   const [inviting, setInviting] = useState<Candidate | null>(null);
-  const [savedIds, setSavedIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SAVED_CANDIDATES_KEY) || '[]'); } catch { return []; }
-  });
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (isLive && liveOrg?.id) {
+      getLiveSavedCandidates(liveOrg.id).then(setSavedIds);
+    }
+  }, [isLive, liveOrg?.id]);
 
   useEffect(() => {
     if (liveMode && session) {
@@ -1629,10 +1674,20 @@ export function EmployerCandidates() {
   const availableAreas = useMemo(() => (city === 'all' ? [] : getLocalitiesForCity(city)), [city]);
   const compareJob = useMemo(() => jobs.find((j) => j.id === compareJobId) ?? null, [jobs, compareJobId]);
 
-  const toggleSaveCandidate = (id: string) => {
+  const toggleSaveCandidate = async (id: string) => {
+    if (isLive && liveOrg?.id) {
+      const res = await toggleLiveSavedCandidate(liveOrg.id, id);
+      if (!res.ok) {
+        toast({ title: 'Could not update shortlist', description: res.error, variant: 'destructive' });
+        return;
+      }
+      const added = Boolean(res.data);
+      setSavedIds((prev) => (added ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id)));
+      toast({ title: added ? 'Candidate saved to shortlist' : 'Removed from saved' });
+      return;
+    }
     const next = savedIds.includes(id) ? savedIds.filter((x) => x !== id) : [...savedIds, id];
     setSavedIds(next);
-    try { localStorage.setItem(SAVED_CANDIDATES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     toast({ title: savedIds.includes(id) ? 'Removed from saved' : 'Candidate saved to shortlist' });
   };
 
@@ -1643,6 +1698,11 @@ export function EmployerCandidates() {
         if (savedOnly && !savedIds.includes(c.id)) return false;
         if (city !== 'all' && !locationMatchesQuery(c.city, c.area, city)) return false;
         if (area !== 'all' && !locationMatchesQuery(c.city, c.area, area)) return false;
+        if (expFilter !== 'all' && !c.experience.toLowerCase().includes(expFilter.toLowerCase())) return false;
+        if (candQuery.trim()) {
+          const hay = `${c.code} ${c.city} ${c.area} ${c.vehicle} ${c.skills.join(' ')}`.toLowerCase();
+          if (!hay.includes(candQuery.trim().toLowerCase())) return false;
+        }
         return true;
       })
       .map((c) => {
@@ -1668,8 +1728,8 @@ export function EmployerCandidates() {
       {recruiterMobileMissing && <RecruiterMobileRequiredBanner returnPath="/employer/candidates" />}
       <PageHeader
         eyebrow={`${orgName} · employer`}
-        title="Find Candidates"
-        description="Anonymised cards of delivery workers who opted in to discovery. Compare against any open role cleanly."
+        title="Talent pool"
+        description="Search candidates who chose to share their profiles and compare them with an opening."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={city} onValueChange={(v) => { setCity(v); setArea('all'); }}>
@@ -1698,6 +1758,23 @@ export function EmployerCandidates() {
               </SelectContent>
             </Select>
 
+            <Select value={expFilter} onValueChange={setExpFilter}>
+              <SelectTrigger className="w-36 text-xs"><SelectValue placeholder="Experience" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any exp.</SelectItem>
+                <SelectItem value="fresh">Fresher</SelectItem>
+                <SelectItem value="1">1–3 years</SelectItem>
+                <SelectItem value="3">3+ years</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              type="search"
+              value={candQuery}
+              onChange={(e) => setCandQuery(e.target.value)}
+              placeholder="Search skills or area…"
+              className="h-9 w-44 text-xs"
+              data-testid="input-candidate-search"
+            />
             <Button size="sm" variant={savedOnly ? 'default' : 'outline'} onClick={() => setSavedOnly(!savedOnly)} className="text-xs">
               <Bookmark className="mr-1 h-3.5 w-3.5" /> Saved ({savedIds.length})
             </Button>
@@ -1775,6 +1852,11 @@ export function EmployerCandidates() {
 export function EmployerInterviews() {
   const { interviews, orgName, refreshLive } = useEmployer();
   const { toast } = useToast();
+  const [rescheduleIv, setRescheduleIv] = useState<Interview | null>(null);
+  const [newTime, setNewTime] = useState('');
+  const [newLoc, setNewLoc] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [savingReschedule, setSavingReschedule] = useState(false);
 
   const updateOutcome = async (id: string, status: 'completed' | 'cancelled' | 'no_show') => {
     const res = await updateLiveInterviewOutcome(id, status);
@@ -1786,12 +1868,32 @@ export function EmployerInterviews() {
     refreshLive();
   };
 
+  const submitReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleIv || !newTime) return;
+    setSavingReschedule(true);
+    const res = await rescheduleLiveInterview({
+      interviewId: rescheduleIv.id,
+      scheduledAt: new Date(newTime).toISOString(),
+      locationOrDetails: newLoc.trim() || undefined,
+      note: newNote.trim() || undefined,
+    });
+    setSavingReschedule(false);
+    if (!res.ok) {
+      toast({ title: 'Could not reschedule interview', description: res.error, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Interview rescheduled', description: 'Candidate has been notified of the new slot.' });
+    setRescheduleIv(null);
+    refreshLive();
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
         eyebrow={`${orgName} · employer`}
-        title="Scheduled Interviews"
-        description="Schedule interviews from the Applicants pipeline and record final outcomes."
+        title="Interviews" actions={<Link className="fw-btn hot" href="/employer/applicants">Schedule</Link>}
+        description="Schedule interviews from the Applicants pipeline, reschedule slots, and record outcomes."
       />
       {interviews.length === 0 ? (
         <EmptyState
@@ -1801,8 +1903,7 @@ export function EmployerInterviews() {
           action={<Link href="/employer/applicants" className="font-semibold text-primary underline">Go to Applicants</Link>}
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {interviews.map((iv) => (
+        <Records labels={['Candidate','Position','Start time','Mode']} items={interviews.map(iv=>({id:iv.id,name:iv.candidate_code||'Candidate',columns:[iv.job_title||'—',istStamp(iv.scheduled_at),iv.interview_mode.replaceAll('_',' ')],state:iv.status,detail:(
             <article key={iv.id} className="rounded-xl border bg-card p-4 space-y-3 shadow-xs">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -1816,17 +1917,56 @@ export function EmployerInterviews() {
                 <p><strong>Mode:</strong> {iv.interview_mode.replace('_', ' ')} · {iv.location_or_details}</p>
                 {iv.worker_note && <p className="text-foreground"><strong>Worker note:</strong> {iv.worker_note}</p>}
               </div>
-              {['scheduled', 'accepted', 'reschedule_requested'].includes(iv.status) && (
+              {['scheduled', 'accepted', 'rescheduled', 'reschedule_requested'].includes(iv.status) && (
                 <div className="flex flex-wrap gap-2 border-t pt-2.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setRescheduleIv(iv);
+                      setNewTime(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+                      setNewLoc(iv.location_or_details || '');
+                      setNewNote('');
+                    }}
+                    className="text-xs"
+                  >
+                    Reschedule
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => updateOutcome(iv.id, 'completed')} className="text-xs">Mark Completed</Button>
                   <Button size="sm" variant="ghost" onClick={() => updateOutcome(iv.id, 'no_show')} className="text-xs">No-Show</Button>
                   <Button size="sm" variant="ghost" onClick={() => updateOutcome(iv.id, 'cancelled')} className="text-xs text-destructive">Cancel</Button>
                 </div>
               )}
             </article>
-          ))}
-        </div>
+          )}))}/>
       )}
+
+      <Dialog open={Boolean(rescheduleIv)} onOpenChange={(o) => !o && setRescheduleIv(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reschedule Interview</DialogTitle>
+            <DialogDescription>{rescheduleIv?.candidate_code || 'Candidate'} · {rescheduleIv?.job_title}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitReschedule} className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <Label>New Date &amp; Time</Label>
+              <Input type="datetime-local" value={newTime} onChange={(e) => setNewTime(e.target.value)} required />
+            </div>
+            <div className="space-y-1">
+              <Label>Hub Address / Call Instructions</Label>
+              <Input value={newLoc} onChange={(e) => setNewLoc(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Note for Candidate</Label>
+              <Textarea rows={2} value={newNote} onChange={(e) => setNewNote(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setRescheduleIv(null)}>Cancel</Button>
+              <Button type="submit" disabled={savingReschedule}>{savingReschedule ? 'Saving…' : 'Confirm Reschedule'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1849,7 +1989,7 @@ export function EmployerNotifications() {
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader
         eyebrow={`${orgName} · employer`}
-        title="Employer Notifications"
+        title="Notifications"
         description={`${unread} unread notifications`}
         actions={
           <Button variant="outline" size="sm" disabled={unread === 0} onClick={async () => { await markAllLiveNotificationsRead(); load(); }}>
@@ -1882,71 +2022,56 @@ export function EmployerNotifications() {
 }
 
 export function EmployerBilling() {
-  const { orgName } = useEmployer();
-  const pricingModels = [
-    {
-      name: 'Standard Job Posting',
-      price: '\u20B999',
-      unit: '/ posting',
-      description: 'Single verified listing active for 30 calendar days across city search.',
-      features: ['Published after moderation', 'Unlimited applicant views', '7-stage ATS tracking', 'Zero hidden commission'],
-      gateStatus: 'Gated in Pre-Production',
-    },
-    {
-      name: 'Candidate Contact Unlock',
-      price: '\u20B910',
-      unit: '/ unlock',
-      description: 'Future consent-verified contact unlock for opted-in candidates.',
-      features: ['Worker discoverability consent verified', 'Single-org unlock', 'Audited privacy boundary'],
-      gateStatus: 'Gated in Pre-Production',
-    },
-    {
-      name: 'Hub Subscription (Future)',
-      price: '\u20B93,499',
-      unit: '/ month + GST',
-      description: 'High-volume hiring package for logistics hubs and DSP partners.',
-      features: ['Up to 10 active listings', 'Priority moderation queue', 'Recruiter seats'],
-      gateStatus: 'Coming in Production',
-    },
-  ];
+  const { orgName, liveOrg, jobs } = useEmployer();
+  const [billing, setBilling] = useState<BillingStatus>({
+    paymentsEnabled: false,
+    mode: 'free_access',
+    checkoutEnabled: false,
+    subscriptionsEnabled: false,
+    invoicesEnabled: false,
+    paidJobPostingRequired: false,
+    automaticChargesEnabled: false,
+    backgroundBillingEnabled: false,
+    message: 'Payments are disabled. All core hiring features are available free of charge during launch.',
+  });
+
+  useEffect(() => {
+    fetchBillingStatus().then(setBilling);
+  }, []);
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         eyebrow={`${orgName} · employer`}
-        title="Billing & Pricing"
-        description="Official baseline pricing. Online payments remain strictly disabled until post-staging activation."
+        title="Free Launch Access"
+        description={'Billing status and workspace usage for ' + orgName + '.'}
+        actions={<Link href="/employer/team" className="fw-btn hot">View team</Link>}
       />
-      <div className="mb-6 rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-xs space-y-2" role="status">
-        <p className="flex items-center gap-2 font-bold text-foreground">
-          <CreditCard className="h-4 w-4 text-primary" /> Pre-Production Payment Gate Active (billing_settings.enabled = false)
-        </p>
-        <p className="text-muted-foreground">
-          Server-side pricing is fixed at <strong>₹99 per job</strong> and <strong>₹10 per candidate unlock</strong>. Payment gateway checkout remains locked until gateway activation.
-        </p>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {pricingModels.map((p) => (
-          <div key={p.name} className="flex flex-col rounded-2xl border bg-card p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">{p.name}</h2>
-              <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">{p.gateStatus}</span>
-            </div>
-            <p className="mt-3 font-display text-3xl font-extrabold">
-              {p.price}<span className="ml-1 text-xs font-normal text-muted-foreground">{p.unit}</span>
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>
-            <ul className="mt-4 flex-1 space-y-1.5 text-xs text-muted-foreground">
-              {p.features.map((f) => (
-                <li key={f} className="flex items-start gap-1.5 border-b border-dashed pb-1.5">
-                  <span className="text-primary font-bold">✓</span><span>{f}</span>
-                </li>
-              ))}
-            </ul>
-            <Button className="mt-5 text-xs" variant="outline" disabled>Payments Disabled in Pre-Production</Button>
+      <div className="fw-panel fw-block space-y-3" data-testid="card-free-launch-access">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <small>BILLING STATUS · PAYMENTS_ENABLED={String(billing.paymentsEnabled)}</small>
+            <h2 className="mt-1 text-xl font-bold">Free Launch Access Active</h2>
           </div>
-        ))}
+          <span className="fw-tag green">₹0 · No Charges</span>
+        </div>
+        <p className="text-sm text-muted-foreground">{billing.message}</p>
+        <div className="grid gap-3 pt-2 sm:grid-cols-3 text-xs">
+          <div className="rounded-xl border bg-muted/30 p-3">
+            <p className="text-muted-foreground">Active Job Listings</p>
+            <p className="mt-1 text-lg font-bold">{jobs.filter(activeJob).length}</p>
+          </div>
+          <div className="rounded-xl border bg-muted/30 p-3">
+            <p className="text-muted-foreground">Checkout &amp; Subscriptions</p>
+            <p className="mt-1 text-sm font-bold">{billing.checkoutEnabled ? 'Enabled' : 'Disabled'}</p>
+          </div>
+          <div className="rounded-xl border bg-muted/30 p-3">
+            <p className="text-muted-foreground">Paid Posting Gate</p>
+            <p className="mt-1 text-sm font-bold">{billing.paidJobPostingRequired ? 'Required' : 'Waived (Free)'}</p>
+          </div>
+        </div>
       </div>
+      {liveOrg && <BillingHistory orgId={liveOrg.id} />}
     </div>
   );
 }
@@ -1956,17 +2081,14 @@ type InviteForm = z.infer<typeof inviteSchema>;
 
 export function EmployerTeam() {
   const { state, actions } = usePilot();
-  const { orgName, isLive } = useEmployer();
+  const { orgName, isLive, liveOrg, loading } = useEmployer();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const form = useForm<InviteForm>({ resolver: zodResolver(inviteSchema), defaultValues: { name: '', role: 'Recruiter' } });
 
+  if(isLive) return loading?<p role="status">Loading team…</p>:liveOrg?<TeamRoster orgId={liveOrg.id} orgName={orgName}/>:<OrgRequiredBanner/>
+
   const submit = (v: InviteForm) => {
-    if (isLive) {
-      toast({ title: 'Multi-seat invites unavailable pre-SMTP', description: 'Single-owner workspace is active cleanly.', variant: 'destructive' });
-      setOpen(false);
-      return;
-    }
     actions.inviteMember(v.name, v.role as TeamMember['role']);
     toast({ title: 'Invite recorded', description: `${v.name} added as ${v.role}.` });
     form.reset();
@@ -1981,14 +2103,8 @@ export function EmployerTeam() {
         description="Manage recruiter and hiring-manager collaborators for your organization."
         actions={!isLive ? <Button onClick={() => setOpen(true)} data-testid="button-invite-member"><UserPlus className="mr-1.5 h-4 w-4" /> Invite</Button> : undefined}
       />
-      {isLive ? (
-        <EmptyState
-          icon={Users}
-          title="Single-owner organization active"
-          body="Your verified employer owner membership is active. Additional team seat invites activate alongside Custom SMTP."
-        />
-      ) : state.team.length === 0 ? (
-        <EmptyState icon={Users} title="No teammates" body="Invite a recruiter to collaborate cleanly." />
+      {state.team.length === 0 ? (
+        <EmptyState icon={Users} title="No teammates" body="Invite a recruiter to manage jobs and applicants." />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {state.team.map((m) => (
@@ -2021,18 +2137,64 @@ export function EmployerTeam() {
 }
 
 export function EmployerCompanyProfile() {
-  const { employer, liveOrg, orgName } = useEmployer();
+  const { employer, liveOrg, orgName, isLive, refreshLive } = useEmployer();
   const { user, roleStatus, refreshRole } = useAuth();
   const { lang } = useI18n();
   const { toast } = useToast();
   const identity = resolveAccountIdentity({ user, roleStatus, lang });
   const [recruiterName, setRecruiterName] = useState(identity.isFallback ? '' : identity.displayName);
   const [savingName, setSavingName] = useState(false);
+  const [companyName, setCompanyName] = useState(orgName);
+  const [businessKind, setBusinessKind] = useState(employer?.kind || 'logistics_company');
+  const [companySize, setCompanySize] = useState('11-50');
+  const [officialEmail, setOfficialEmail] = useState(user?.email || '');
+  const [companyCity, setCompanyCity] = useState(employer?.city || 'Delhi NCR');
+  const [addressLine, setAddressLine] = useState('');
+  const [website, setWebsite] = useState('');
+  const [description, setDescription] = useState('');
+  const [savingCompany, setSavingCompany] = useState(false);
   const kindLabel = EMPLOYER_BUSINESS_KINDS.find((k) => k.code === employer?.kind)?.label || employer?.kind || 'Logistics Partner';
 
   useEffect(() => {
     if (!identity.isFallback) setRecruiterName(identity.displayName);
   }, [identity.displayName, identity.isFallback]);
+
+  useEffect(() => {
+    setCompanyName(orgName);
+    if (employer?.kind) setBusinessKind(employer.kind);
+  }, [orgName, employer?.kind]);
+
+  const handleSaveCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isLive || !liveOrg?.id) {
+      toast({ title: 'Company details saved (local preview)' });
+      return;
+    }
+    setSavingCompany(true);
+    try {
+      const res = await updateLiveEmployerProfile({
+        employerId: liveOrg.id,
+        legalName: companyName.trim(),
+        displayName: companyName.trim(),
+        businessKind,
+        city: companyCity,
+        addressLine: addressLine.trim() || undefined,
+        website: website.trim() || undefined,
+        companySize,
+        description: description.trim() || undefined,
+        officialEmail: officialEmail.trim() || undefined,
+      });
+      if (!res.ok) {
+        toast({ title: 'Update failed', description: res.error, variant: 'destructive' });
+        return;
+      }
+      refreshLive();
+      await refreshRole();
+      toast({ title: 'Company profile updated', description: 'Changes persisted to the database.' });
+    } finally {
+      setSavingCompany(false);
+    }
+  };
 
   const handleSaveRecruiterName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2062,7 +2224,7 @@ export function EmployerCompanyProfile() {
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader
         eyebrow="Employer Profile"
-        title="Company & Verification Status"
+        title="Company"
         description="Recruiter identity and organization trust details displayed alongside your verified delivery listings."
       />
       <div className="rounded-2xl border bg-card p-6 space-y-4 shadow-xs">
@@ -2097,6 +2259,67 @@ export function EmployerCompanyProfile() {
               {savingName ? 'Saving…' : 'Save Name'}
             </Button>
           </div>
+        </form>
+
+        <form onSubmit={handleSaveCompany} className="rounded-xl border bg-card p-4 space-y-3" data-testid="form-company-details">
+          <p className="text-xs font-semibold text-foreground">Company Profile Details</p>
+          <div className="grid gap-3 sm:grid-cols-2 text-xs">
+            <div className="space-y-1">
+              <Label>Company Name</Label>
+              <Input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required />
+            </div>
+            <div className="space-y-1">
+              <Label>Business Category</Label>
+              <Select value={businessKind} onValueChange={setBusinessKind}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {EMPLOYER_BUSINESS_KINDS.map((k) => (
+                    <SelectItem key={k.code} value={k.code}>{k.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Company Size</Label>
+              <Select value={companySize} onValueChange={setCompanySize}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1-10">1–10 employees</SelectItem>
+                  <SelectItem value="11-50">11–50 employees</SelectItem>
+                  <SelectItem value="51-200">51–200 employees</SelectItem>
+                  <SelectItem value="200+">200+ employees</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Primary Hub City</Label>
+              <Select value={companyCity} onValueChange={setCompanyCity}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {ALL_CITIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Official Email</Label>
+              <Input type="email" value={officialEmail} onChange={(e) => setOfficialEmail(e.target.value)} placeholder="hr@company.com" />
+            </div>
+            <div className="space-y-1">
+              <Label>Website</Label>
+              <Input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://company.com" />
+            </div>
+          </div>
+          <div className="space-y-1 text-xs">
+            <Label>Business Address</Label>
+            <Input value={addressLine} onChange={(e) => setAddressLine(e.target.value)} placeholder="Office / Hub address" />
+          </div>
+          <div className="space-y-1 text-xs">
+            <Label>Company Description</Label>
+            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe your logistics operations, hubs, and work culture…" />
+          </div>
+          <Button type="submit" size="sm" disabled={savingCompany} data-testid="button-save-company-profile">
+            {savingCompany ? 'Saving…' : 'Save Company Profile'}
+          </Button>
         </form>
         <div className="rounded-xl bg-muted/40 p-4 text-xs space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1">

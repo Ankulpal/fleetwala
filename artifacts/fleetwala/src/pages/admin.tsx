@@ -1,3 +1,8 @@
+import {Records} from '@/components/records';
+import {PlatformOverview,Heading} from '@/components/overview';
+import {useAdminData} from '@/lib/workspace-data';
+import {useSearch,useLocation} from 'wouter';
+import {BriefcaseBusiness,ChevronRight} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +30,7 @@ import { resolveAccountIdentity } from '@/lib/identity';
 import { useI18n } from '@/lib/i18n';
 import {
   adminReviewLiveEmployer, adminSetLiveJobState, adminUpdateLiveSupportTicket,
+  adminReplyLiveSupportTicket, adminRestoreLiveJob,
   checkIsLiveAdmin, getLiveAdminAuditLog, getLiveAdminEmployers, getLiveAdminJobs,
   getLiveAdminSupportTickets, reviewLiveJob, type LiveSupportTicket,
 } from '@/lib/repo';
@@ -63,138 +69,13 @@ function useAdminAccess() {
   };
 }
 
-function AdminNote() {
-  return (
-    <p className="mb-5 rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
-      Admin Trust &amp; Operations console. Access enforced strictly via PostgreSQL <code>admin_principals</code> &amp; Row Level Security.
-    </p>
-  );
-}
-
-export function AdminOverview() {
-  const { state } = usePilot();
-  const { isAdmin, isLive } = useAdminAccess();
-  const { user, roleStatus } = useAuth();
-  const { lang } = useI18n();
-  const identity = resolveAccountIdentity({ user, roleStatus, lang });
-  const [liveJobs, setLiveJobs] = useState<Job[] | null>(null);
-  const [liveEmployers, setLiveEmployers] = useState<Employer[] | null>(null);
-  const [liveAudit, setLiveAudit] = useState<AuditEntry[] | null>(null);
-  const [liveTickets, setLiveTickets] = useState<LiveSupportTicket[] | null>(null);
-
-  useEffect(() => {
-    if (isLive && isAdmin) {
-      getLiveAdminJobs().then(setLiveJobs);
-      getLiveAdminEmployers().then(setLiveEmployers);
-      getLiveAdminAuditLog().then(setLiveAudit);
-      getLiveAdminSupportTickets().then(setLiveTickets);
-    }
-  }, [isLive, isAdmin]);
-
-  if (!isLive || isAdmin === false) {
-    return <AdminAccessDenied />;
-  }
-
-  const jobsSource = isLive ? (liveJobs ?? []) : state.jobs;
-  const employersSource = isLive ? (liveEmployers ?? []) : state.employers;
-  const auditSource = isLive ? (liveAudit ?? []) : state.audit;
-  const ticketsSource = isLive ? (liveTickets ?? []) : state.tickets;
-
-  const pending = jobsSource.filter((j) => j.status === 'pending');
-  const flaggedCount = jobsSource.filter(
-    (j) => j.is_flagged || detectSuspiciousListingClaims(`${j.title} ${j.description}`).length > 0
-  ).length;
-  const awaitingEmployers = employersSource.filter(
-    (e) => e.status === 'unverified' || e.status === 'info_required' || (e.status as string) === 'pending'
-  ).length;
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow={!identity.isFallback ? `${identity.displayName} · ${identity.roleSubtitle}` : 'Trust & Operations'}
-        title={!identity.isFallback ? `Welcome, ${identity.displayName}` : 'Admin overview'}
-        description="Monitor employer KYC, fee-guarded job moderation, safety reports, billing state, and immutable audit logs."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/jobs" className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-xs font-semibold hover:bg-muted">Job Queue</Link>
-            <Link href="/admin/employers" className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-xs font-semibold hover:bg-muted">Employers</Link>
-            <Link href="/admin/reports" className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-xs font-semibold hover:bg-muted">Safety Reports</Link>
-          </div>
-        }
-      />
-      <AdminNote />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Awaiting review" value={pending.length} hint={`${flaggedCount} auto-flagged`} testId="stat-pending" />
-        <Stat label="Employer KYC" value={awaitingEmployers} hint="Unverified / Info req." />
-        <Stat label="Open tickets" value={ticketsSource.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length} hint="Support & Grievance" />
-        <Stat label="Audit events" value={auditSource.length} hint="Immutable log" />
-      </div>
-
-      {/* Billing & Platform Guard Oversight */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border bg-card p-4 text-xs space-y-1.5">
-          <p className="font-bold text-sm flex items-center gap-1.5">
-            <CreditCard className="h-4 w-4 text-primary" /> Billing Gate Status
-          </p>
-          <p className="text-muted-foreground">
-            Payment gateway checkout remains <strong>DISABLED</strong> (<code>billing_settings.enabled = false</code>). Server-side authority prices: ₹99/posting, ₹10/unlock.
-          </p>
-        </div>
-        <div className="rounded-xl border bg-card p-4 text-xs space-y-1.5">
-          <p className="font-bold text-sm flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-signal" /> Worker Privacy &amp; Fee Policy
-          </p>
-          <p className="text-muted-foreground">
-            Worker discoverability defaults OFF; Aadhaar/ID scans strictly prohibited; 20 applications/day (IST) cap enforced atomically.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border bg-card p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Moderation Queue</h2>
-            <Link href="/admin/jobs" className="text-xs font-semibold text-primary underline">Review all</Link>
-          </div>
-          <ul className="mt-3 divide-y text-sm">
-            {pending.slice(0, 6).map((j) => {
-              const warns = detectSuspiciousListingClaims(`${j.title} ${j.description}`);
-              return (
-                <li key={j.id} className="flex items-center justify-between py-2.5 gap-2">
-                  <span className="min-w-0">
-                    <span className="font-medium block truncate">{j.title}</span>
-                    <span className="block text-xs text-muted-foreground">{j.company} · {j.city}</span>
-                  </span>
-                  {(j.is_flagged || warns.length > 0) && (
-                    <span className="shrink-0 rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Flagged</span>
-                  )}
-                </li>
-              );
-            })}
-            {pending.length === 0 && <li className="py-4 text-xs text-muted-foreground">Moderation queue is clear.</li>}
-          </ul>
-        </section>
-
-        <section className="rounded-2xl border bg-card p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Recent Audit Activity</h2>
-            <Link href="/admin/audit" className="text-xs font-semibold text-primary underline">Full log</Link>
-          </div>
-          <ul className="mt-3 space-y-2 font-mono text-xs">
-            {auditSource.slice(0, 6).map((a) => (
-              <li key={a.id} className="flex gap-3">
-                <span className="text-muted-foreground shrink-0">{istStamp(a.at)}</span>
-                <span className="font-bold shrink-0">{a.action}</span>
-                <span className="truncate">{a.target}</span>
-              </li>
-            ))}
-            {auditSource.length === 0 && <li className="py-4 text-xs text-muted-foreground">No audit events recorded yet.</li>}
-          </ul>
-        </section>
-      </div>
-    </div>
-  );
+export function AdminOverview(){
+ const {isAdmin}=useAdminAccess()
+ const {data,error,refetch}=useAdminData()
+ if(isAdmin===false)return <AdminAccessDenied/>
+ if(error)return <div role="alert">Could not refresh the overview. <button className="fw-link" onClick={()=>refetch()}>Try again</button></div>
+ if(!data)return <p role="status">Loading platform activity…</p>
+ return <PlatformOverview data={data}/>
 }
 
 export function AdminJobs() {
@@ -203,6 +84,10 @@ export function AdminJobs() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [view, setView] = useState<'pending' | 'flagged' | 'approved' | 'paused' | 'closed' | 'rejected'>('pending');
+  const search=useSearch()
+  const [,go]=useLocation()
+  const id=new URLSearchParams(search).get('id')
+  useEffect(()=>{setView(new URLSearchParams(search).get('status')==='approved'?'approved':'pending')},[search])
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [note, setNote] = useState('');
   const [liveJobs, setLiveJobs] = useState<Job[] | null>(null);
@@ -211,6 +96,7 @@ export function AdminJobs() {
     if (isLive && isAdmin) {
       getLiveAdminJobs().then(setLiveJobs);
       queryClient.invalidateQueries({ queryKey: ['live-jobs'] });
+      queryClient.invalidateQueries({queryKey:['admin-dashboard']});
     }
   };
 
@@ -224,6 +110,7 @@ export function AdminJobs() {
 
   const jobsSource = isLive ? (liveJobs ?? []) : state.jobs;
   const list = jobsSource.filter((j) => {
+    if(id)return j.id===id
     if (view === 'flagged') {
       return Boolean(j.is_flagged) || detectSuspiciousListingClaims(`${j.title} ${j.description}`).length > 0;
     }
@@ -280,8 +167,10 @@ export function AdminJobs() {
 
   return (
     <div>
-      <PageHeader eyebrow="Trust & safety" title="Delivery Job Moderation" description="Verify delivery-only roles, fee-free terms, and verified employer eligibility." />
-      <AdminNote />
+      <Heading title="Job reviews" description={jobsSource.filter(j=>j.status==='pending').length+' job posts awaiting approval'}>
+        {id?<Link className="fw-btn" href="/admin/jobs">All job reviews</Link>:list.length>0&&<Link className="fw-btn hot" href={'/admin/jobs?id='+list[0].id}>Review next</Link>}
+      </Heading>
+
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {(['pending', 'flagged', 'approved', 'paused', 'closed', 'rejected'] as const).map((s) => {
@@ -292,7 +181,7 @@ export function AdminJobs() {
           return (
             <button
               key={s}
-              onClick={() => setView(s)}
+              onClick={() => {if(id)go("/admin/jobs");setView(s)}}
               className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize', view === s ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
               data-testid={`filter-moderation-${s}`}
             >
@@ -302,7 +191,13 @@ export function AdminJobs() {
         })}
       </div>
 
-      {list.length === 0 ? (
+      {isLive&&!liveJobs?<p role="status">Loading job reviews…</p>:!id&&list.length>0?(
+        <section className="fw-panel fw-table">
+        <div className="fw-row p-6"><h2>Recent records</h2><small>Showing {list.length} records</small></div>
+        <table><thead><tr>{['Position','Employer','Location','Status',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{list.map((j,i)=><tr key={j.id}><td><Link className="fw-pair" href={'/admin/jobs?id='+j.id}><span className={'fw-avatar rounded-xl '+['indigo','green','gold'][i%3]}><BriefcaseBusiness size={19}/></span>{j.title}</Link></td><td>{j.company}</td><td>{j.city}</td><td>{j.is_flagged?<span className="fw-tag rose">Flagged</span>:<StatusPill status={j.status}/>}</td><td><Link aria-label={'Review '+j.title} href={'/admin/jobs?id='+j.id}><ChevronRight size={18}/></Link></td></tr>)}</tbody></table>
+        </section>
+      ):list.length === 0 ? (
         <EmptyState icon={Gavel} title="Nothing in this queue" body="No listings match the selected moderation tab." />
       ) : (
         <div className="space-y-3">
@@ -345,9 +240,26 @@ export function AdminJobs() {
                     </Button>
                   )}
                   {j.status === 'paused' && (
-                    <Button size="sm" variant="outline" onClick={() => handleAdminState(j, 'closed', 'Closed by moderation')} data-testid={`button-admin-close-${j.id}`}>
-                      Close
-                    </Button>
+                    <>
+                      <Button size="sm" variant="outline" onClick={async () => {
+                        if (isLive) {
+                          const res = await adminRestoreLiveJob(j.id, 'Restored by trust & safety moderation');
+                          if (!res.ok) {
+                            toast({ title: 'Restore failed', description: res.error, variant: 'destructive' });
+                            return;
+                          }
+                          refreshJobs();
+                          toast({ title: 'Job restored', description: j.title });
+                          return;
+                        }
+                        actions.setJobStatus(j.id, 'approved', ACTOR, 'Restored by moderation');
+                      }} data-testid={`button-admin-restore-${j.id}`}>
+                        Restore
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => handleAdminState(j, 'closed', 'Closed by moderation')} data-testid={`button-admin-close-${j.id}`}>
+                        Close
+                      </Button>
+                    </>
                   )}
                 </div>
               </article>
@@ -374,6 +286,9 @@ export function AdminJobs() {
 }
 
 export function AdminEmployers() {
+  const client=useQueryClient()
+  const focusOrg=new URLSearchParams(useSearch()).get('id')
+  const [,navigate]=useLocation()
   const { state, actions } = usePilot();
   const { isAdmin, isLive } = useAdminAccess();
   const { toast } = useToast();
@@ -385,6 +300,7 @@ export function AdminEmployers() {
   const refreshEmployers = () => {
     if (isLive && isAdmin) {
       getLiveAdminEmployers().then(setLiveEmployers);
+      client.invalidateQueries({queryKey:['admin-dashboard']})
     }
   };
 
@@ -397,7 +313,7 @@ export function AdminEmployers() {
   }
 
   const employersSource = isLive ? (liveEmployers ?? []) : state.employers;
-  const filtered = employersSource.filter((e) => statusFilter === 'all' || e.status === statusFilter);
+  const filtered = employersSource.filter(e=>focusOrg?e.id===focusOrg:statusFilter==='all'||e.status===statusFilter);
 
   const handleVerify = async (e: Employer) => {
     if (isLive) {
@@ -434,14 +350,14 @@ export function AdminEmployers() {
 
   return (
     <div>
-      <PageHeader eyebrow="Trust & safety" title="Employer KYC & Verification" description="Verify legitimate delivery organizations, request clarification, reject, or suspend accounts cleanly." />
-      <AdminNote />
+      <PageHeader eyebrow="Trust & safety" title="Employers" description="Check company details and manage verification requests." />
+
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {(['all', 'unverified', 'info_required', 'verified', 'rejected', 'suspended'] as const).map((s) => (
           <button
             key={s}
-            onClick={() => setStatusFilter(s)}
+            onClick={() => {if(focusOrg)navigate("/admin/employers");setStatusFilter(s)}}
             className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize', statusFilter === s ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
           >
             {s.replace('_', ' ')}
@@ -485,6 +401,11 @@ export function AdminEmployers() {
                     {e.status !== 'info_required' && e.status !== 'suspended' && (
                       <Button size="sm" variant="ghost" onClick={() => { setActionModal({ employer: e, targetState: 'info_required' }); setReasonNote(''); }}>
                         <Info className="mr-1 h-3.5 w-3.5" /> Request Info
+                      </Button>
+                    )}
+                    {e.status !== 'rejected' && e.status !== 'suspended' && (
+                      <Button size="sm" variant="ghost" className="text-amber-800" onClick={() => { setActionModal({ employer: e, targetState: 'rejected' }); setReasonNote(''); }}>
+                        Reject
                       </Button>
                     )}
                     {e.status !== 'suspended' && (
@@ -539,10 +460,12 @@ interface SafetyReportRow {
 }
 
 export function AdminReports() {
+  const client=useQueryClient()
   const { isAdmin, isLive } = useAdminAccess();
   const { toast } = useToast();
   const [reports, setReports] = useState<SafetyReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reasonFilter, setReasonFilter] = useState('all');
 
   const loadReports = async () => {
     const c = getSupabase();
@@ -609,23 +532,36 @@ export function AdminReports() {
     }
     toast({ title: `Report marked ${status.replace('_', ' ')}` });
     loadReports();
+    client.invalidateQueries({queryKey:['admin-dashboard']})
   };
 
   return (
     <div className="space-y-4">
       <PageHeader
         eyebrow="Trust & Safety"
-        title="Safety & Fee-Scam Reports"
+        title="Safety reports"
         description="Inspect worker & employer safety escalations (fee demands, fake jobs, abuse)."
       />
-      <AdminNote />
+
+      <div className="flex flex-wrap gap-1.5">
+        {['all', 'joining_fee', 'fake_job', 'salary_mismatch', 'unsafe_conduct'].map((rf) => (
+          <button
+            key={rf}
+            type="button"
+            onClick={() => setReasonFilter(rf)}
+            className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize', reasonFilter === rf ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
+          >
+            {rf.replaceAll('_', ' ')}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
         <p className="text-xs text-muted-foreground">Loading safety reports...</p>
-      ) : reports.length === 0 ? (
-        <EmptyState icon={ShieldAlert} title="No safety reports" body="Zero open fee-scam or harassment reports in the queue." />
+      ) : reports.filter((r) => reasonFilter === 'all' || r.reason_code.toLowerCase().includes(reasonFilter)).length === 0 ? (
+        <EmptyState icon={ShieldAlert} title="No safety reports" body="Zero open fee-scam or harassment reports match this filter." />
       ) : (
-        <div className="space-y-3">
-          {reports.map((r) => (
+        <Records admin labels={['Report','Category','Received']} items={reports.filter((r) => reasonFilter === 'all' || r.reason_code.toLowerCase().includes(reasonFilter)).map(r=>({id:r.id,name:r.reason_code.replaceAll('_',' '),columns:[r.report_kind,ago(r.created_at)],state:r.status,detail:(
             <article key={r.id} className="rounded-xl border bg-card p-4 space-y-2 shadow-xs" data-testid={`card-report-${r.id}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -646,8 +582,7 @@ export function AdminReports() {
               </div>
               <p className="text-sm">{r.details}</p>
             </article>
-          ))}
-        </div>
+          )}))}/>
       )}
     </div>
   );
@@ -679,7 +614,7 @@ export function AdminAudit() {
     <div>
       <PageHeader
         eyebrow="Trust & safety"
-        title="Audit Log"
+        title="Audit log"
         description="Append-only security and moderation audit history."
         actions={<Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter events..." className="w-56" aria-label="Filter audit log" data-testid="input-audit-filter" />}
       />
@@ -702,10 +637,30 @@ export function AdminAudit() {
 }
 
 export function AdminSupport() {
+  const client=useQueryClient()
   const { state, actions } = usePilot();
   const { isAdmin, isLive } = useAdminAccess();
   const { toast } = useToast();
   const [liveTickets, setLiveTickets] = useState<LiveSupportTicket[] | null>(null);
+  const [replyTicket, setReplyTicket] = useState<LiveSupportTicket | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+
+  const sendTicketReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyTicket || replyText.trim().length < 2) return;
+    setSendingReply(true);
+    const res = await adminReplyLiveSupportTicket(replyTicket.id, replyText.trim(), 'in_progress');
+    setSendingReply(false);
+    if (!res.ok) {
+      toast({ title: 'Reply failed', description: res.error, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Reply sent to user' });
+    setReplyTicket(null);
+    setReplyText('');
+    refreshTickets();
+  };
 
   const refreshTickets = () => {
     if (isLive && isAdmin) {
@@ -729,6 +684,7 @@ export function AdminSupport() {
         return;
       }
       refreshTickets();
+      client.invalidateQueries({queryKey:["admin-dashboard"]})
       toast({ title: 'Ticket status updated', description: `Marked ${nextStatus.replace('_', ' ')}` });
       return;
     }
@@ -741,21 +697,25 @@ export function AdminSupport() {
 
   return (
     <div>
-      <PageHeader eyebrow="Trust & safety" title="Support & Grievance Queue" description="Safety and DPDP requests sorted highest first." />
-      <AdminNote />
+      <PageHeader eyebrow="Trust & safety" title="Support tickets" description="Safety and privacy requests appear first." />
+
       {ticketsSource.length === 0 ? (
         <EmptyState icon={LifeBuoy} title="Inbox zero" body="No support requests." />
       ) : (
-        <div className="space-y-3">
-          {[...ticketsSource]
+        <Records admin labels={['Subject','Topic','Received']} items={[...ticketsSource]
             .sort((a, b) => Number(/safety|scam|dpdp|erasure/i.test(b.topic + b.subject)) - Number(/safety|scam|dpdp|erasure/i.test(a.topic + a.subject)))
-            .map((t) => (
+            .map(t=>({id:t.id,name:t.subject,columns:[t.topic,ago(t.created_at)],state:t.status,detail:(
               <article key={t.id} className={cn('rounded-xl border bg-card p-4', /safety|scam/i.test(t.topic) && t.status !== 'resolved' && 'border-l-4 border-l-amber-500')} data-testid={`card-ticket-${t.id}`}>
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div>
                     <p className="font-semibold">{t.subject}</p>
                     <p className="text-xs text-muted-foreground">{t.topic} · from {t.from} · {ago(t.created_at)}</p>
                     <p className="mt-2 text-sm">{t.body}</p>
+                    {isLive && (
+                      <Button size="sm" variant="outline" className="mt-3 text-xs" onClick={() => { setReplyTicket(t as LiveSupportTicket); setReplyText(''); }}>
+                        Reply to ticket
+                      </Button>
+                    )}
                   </div>
                   <Select value={t.status === 'closed' ? 'resolved' : t.status} onValueChange={(v) => handleStatusChange(t.id, v as TicketStatus)}>
                     <SelectTrigger className="w-40" data-testid={`select-ticket-status-${t.id}`}><SelectValue /></SelectTrigger>
@@ -767,9 +727,24 @@ export function AdminSupport() {
                   </Select>
                 </div>
               </article>
-            ))}
-        </div>
+            )}))}/>
       )}
+
+      <Dialog open={Boolean(replyTicket)} onOpenChange={(o) => !o && setReplyTicket(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reply · {replyTicket?.subject}</DialogTitle>
+            <DialogDescription>The user will receive an in-app notification with your response.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={sendTicketReply} className="space-y-3 text-xs">
+            <Textarea rows={4} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Type your resolution or follow-up message…" required />
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setReplyTicket(null)}>Cancel</Button>
+              <Button type="submit" disabled={sendingReply || replyText.trim().length < 2}>{sendingReply ? 'Sending…' : 'Send Reply'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

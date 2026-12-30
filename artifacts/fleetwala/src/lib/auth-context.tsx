@@ -148,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('unauthenticated');
     setRoleStatus(defaultRoleStatus);
     await signOut();
-    navigate('/welcome');
+    navigate('/download');
   }, [queryClient, navigate]);
 
   return (

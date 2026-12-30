@@ -1900,3 +1900,299 @@ export async function submitLiveWorkerAccountRequest(
   );
 }
 
+// ============================================================================
+// Migration 036 Production Workflow Helpers
+// ============================================================================
+
+export async function getLiveRecruiterNotes(employerId?: string): Promise<Record<string, string>> {
+  const c = getSupabase();
+  if (!c) return {};
+  const { data, error } = await c.rpc('get_employer_application_notes', {
+    p_employer_id: employerId || null,
+  });
+  if (error || !Array.isArray(data)) return {};
+  const out: Record<string, string> = {};
+  for (const row of data as Array<{ application_id: string; note: string | null }>) {
+    if (row.application_id && row.note) out[row.application_id] = row.note;
+  }
+  return out;
+}
+
+export async function saveLiveRecruiterNote(
+  applicationId: string,
+  note: string,
+  rejectionReason?: string
+): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('upsert_employer_application_note', {
+    p_application_id: applicationId,
+    p_note: note.trim(),
+    p_rejection_reason: rejectionReason?.trim() || null,
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not save recruiter note.') } : { ok: true };
+}
+
+export async function getLiveSavedCandidates(employerId?: string): Promise<string[]> {
+  const c = getSupabase();
+  if (!c) return [];
+  const { data, error } = await c.rpc('get_employer_saved_candidates', {
+    p_employer_id: employerId || null,
+  });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Array<{ worker_id: string }>).map((r) => r.worker_id);
+}
+
+export async function toggleLiveSavedCandidate(
+  employerId: string,
+  workerId: string
+): Promise<RepositoryResult<boolean>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('toggle_employer_saved_candidate', {
+    p_employer_id: employerId,
+    p_worker_id: workerId,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not update saved candidate.') };
+  return { ok: true, data: Boolean(data) };
+}
+
+export interface ApplicantDocumentRow {
+  id: string;
+  storage_path: string;
+  original_filename: string;
+  mime_type: string;
+  byte_size: number;
+  created_at: string;
+}
+
+export async function getLiveApplicantDocuments(applicationId: string): Promise<RepositoryResult<ApplicantDocumentRow[]>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('get_applicant_documents', {
+    p_application_id: applicationId,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not load applicant documents.') };
+  return { ok: true, data: Array.isArray(data) ? (data as ApplicantDocumentRow[]) : [] };
+}
+
+export async function createPrivateDocumentSignedUrl(storagePath: string): Promise<RepositoryResult<string>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.storage.from('worker-private-documents').createSignedUrl(storagePath, 120);
+  if (error || !data?.signedUrl) {
+    return { ok: false, error: formatLiveError(error, 'Authorized resume link is unavailable.') };
+  }
+  return { ok: true, data: data.signedUrl };
+}
+
+export async function updateLiveEmployerProfile(params: {
+  employerId: string;
+  legalName?: string;
+  displayName?: string;
+  businessKind?: string;
+  city?: string;
+  addressLine?: string;
+  website?: string;
+  companySize?: string;
+  description?: string;
+  officialEmail?: string;
+  hiringCities?: string[];
+}): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('update_employer_profile', {
+    p_employer_id: params.employerId,
+    p_legal_name: params.legalName || null,
+    p_display_name: params.displayName || null,
+    p_business_kind: params.businessKind || null,
+    p_city: params.city || null,
+    p_address_line: params.addressLine || null,
+    p_website: params.website || null,
+    p_company_size: params.companySize || null,
+    p_description: params.description || null,
+    p_official_email: params.officialEmail || null,
+    p_hiring_cities: params.hiringCities && params.hiringCities.length > 0 ? params.hiringCities : null,
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not update company profile.') } : { ok: true };
+}
+
+export async function createLiveTeamInvitation(
+  employerId: string,
+  email: string,
+  role: 'manager' | 'recruiter' | 'viewer'
+): Promise<RepositoryResult<{ invitationId: string }>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('create_employer_team_invitation', {
+    p_employer_id: employerId,
+    p_email: email.trim().toLowerCase(),
+    p_role: role,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not create team invitation.') };
+  return { ok: true, data: { invitationId: String(data) } };
+}
+
+export async function rescheduleLiveInterview(params: {
+  interviewId: string;
+  scheduledAt: string;
+  mode?: 'in_person' | 'phone' | 'video' | 'hub_walkin';
+  locationOrDetails?: string;
+  note?: string;
+}): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('reschedule_interview', {
+    p_interview_id: params.interviewId,
+    p_scheduled_at: params.scheduledAt,
+    p_mode: params.mode || null,
+    p_location_or_details: params.locationOrDetails || null,
+    p_note: params.note || null,
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not reschedule interview.') } : { ok: true };
+}
+
+export async function adminReplyLiveSupportTicket(
+  ticketId: string,
+  body: string,
+  newStatus?: TicketStatus
+): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('admin_reply_support_ticket', {
+    p_ticket_id: ticketId,
+    p_body: body.trim(),
+    p_new_status: newStatus || null,
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not send ticket reply.') } : { ok: true };
+}
+
+export async function adminSetLiveAccountState(
+  userId: string,
+  state: 'active' | 'suspended',
+  reason: string
+): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('admin_set_account_state', {
+    p_user_id: userId,
+    p_state: state,
+    p_reason: reason.trim(),
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not update account state.') } : { ok: true };
+}
+
+export async function adminRestoreLiveJob(jobId: string, reason: string): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('admin_set_job_state', {
+    p_job_id: jobId,
+    p_state: 'published',
+    p_reason: reason.trim(),
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not restore job listing.') } : { ok: true };
+}
+
+export async function createLiveTeamInviteLink(
+  employerId: string,
+  email: string,
+  role: 'manager' | 'recruiter' | 'viewer',
+  expiresHours = 168
+): Promise<RepositoryResult<{ invitationId: string; inviteToken: string; expiresAt: string }>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('create_employer_team_invitation_link', {
+    p_employer_id: employerId,
+    p_email: email.trim().toLowerCase(),
+    p_role: role,
+    p_expires_hours: expiresHours,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not create team invite link.') };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.invite_token) return { ok: false, error: 'Invite link token missing from response.' };
+  return {
+    ok: true,
+    data: {
+      invitationId: String(row.invitation_id),
+      inviteToken: String(row.invite_token),
+      expiresAt: String(row.expires_at),
+    },
+  };
+}
+
+export async function acceptLiveTeamInvite(
+  token: string
+): Promise<RepositoryResult<{ employerId: string; employerName: string; role: string }>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('accept_employer_team_invitation', {
+    p_token: token.trim(),
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not accept team invitation.') };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.employer_id) return { ok: false, error: 'Invalid invitation response.' };
+  return {
+    ok: true,
+    data: {
+      employerId: String(row.employer_id),
+      employerName: String(row.employer_name || 'Employer Organization'),
+      role: String(row.role || 'recruiter'),
+    },
+  };
+}
+
+export async function revokeLiveTeamInvite(invitationId: string): Promise<RepositoryResult> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { error } = await c.rpc('revoke_employer_team_invitation', {
+    p_invitation_id: invitationId,
+  });
+  return error ? { ok: false, error: formatLiveError(error, 'Could not revoke invitation.') } : { ok: true };
+}
+
+export async function submitLiveAccountDeletionRequest(
+  identifier: string,
+  roleHint: 'worker' | 'employer' | 'other',
+  reason?: string
+): Promise<RepositoryResult<{ referenceCode: string; status: string; verifiedSession: boolean }>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('submit_account_deletion_request', {
+    p_identifier: identifier.trim(),
+    p_role_hint: roleHint,
+    p_reason: reason?.trim() || null,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not submit account deletion request.') };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.reference_code) return { ok: false, error: 'Reference code missing from response.' };
+  return {
+    ok: true,
+    data: {
+      referenceCode: String(row.reference_code),
+      status: String(row.status || 'received'),
+      verifiedSession: Boolean(row.verified_session),
+    },
+  };
+}
+
+export async function executeSelfAccountDeletion(
+  reason?: string
+): Promise<RepositoryResult<{ referenceCode: string; status: string }>> {
+  const c = getSupabase();
+  if (!c) return { ok: false, error: 'Database not connected.' };
+  const { data, error } = await c.rpc('execute_self_account_deletion', {
+    p_reason: reason?.trim() || null,
+  });
+  if (error) return { ok: false, error: formatLiveError(error, 'Could not delete account.') };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.reference_code) return { ok: false, error: 'Deletion confirmation missing.' };
+  return {
+    ok: true,
+    data: {
+      referenceCode: String(row.reference_code),
+      status: String(row.status || 'completed'),
+    },
+  };
+}
+
+

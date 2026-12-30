@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fleetwala-static-v2';
-const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/favicon.svg'];
+const CACHE_NAME = 'fleetwala-static-v3-pilot';
+const SHELL_ASSETS = ['/download', '/manifest.webmanifest', '/favicon.svg'];
 
 const PRIVATE_PREFIXES = [
   '/api',
@@ -7,6 +7,14 @@ const PRIVATE_PREFIXES = [
   '/employer',
   '/auth/',
   '/onboarding/',
+  '/invite/',
+  '/downloads/',
+  '/login',
+  '/signup',
+  '/jobs',
+  '/worker',
+  '/welcome',
+  '/saved',
   '/messages',
   '/notifications',
   '/applications',
@@ -44,6 +52,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (PRIVATE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
+  if (url.pathname.toLowerCase().endsWith('.apk')) return;
 
   // Network-first for HTML & static assets so updates deploy cleanly without stale bundles
   event.respondWith(

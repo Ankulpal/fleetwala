@@ -55,20 +55,14 @@ export function LoginPage() {
       navigate('/admin');
     } else if (status.role === 'employer') {
       const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-      if (!status.onboarded && !status.phoneVerified) {
+      if (!status.phoneVerified) {
         navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
       } else {
         navigate(target);
       }
     } else {
-      const onboardingPath = nextPath
-        ? `/onboarding/worker?next=${encodeURIComponent(nextPath)}`
-        : '/onboarding/worker';
-      if (!status.onboarded && !status.phoneVerified) {
-        navigate(`/verify-mobile?next=${encodeURIComponent(onboardingPath)}`);
-      } else {
-        navigate(status.onboarded ? (nextPath ?? '/') : onboardingPath);
-      }
+      // Job-seeker web portal is disabled; direct workers to the Android app download page
+      navigate('/download?from=web-login');
     }
   };
 
@@ -324,17 +318,18 @@ export function LoginPage() {
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <Link
-                    href="/signup?role=worker"
+                    href="/download"
                     className="flex items-center justify-center rounded-lg border bg-background px-3 py-2 text-center text-xs font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5"
-                    data-testid="link-to-signup"
+                    data-testid="link-to-download-app"
                   >
-                    I want a delivery job
+                    Job Seeker? Get App
                   </Link>
                   <Link
                     href="/signup?role=employer"
                     className="flex items-center justify-center rounded-lg border bg-background px-3 py-2 text-center text-xs font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5"
+                    data-testid="link-to-signup"
                   >
-                    I want to hire workers
+                    Employer Sign Up
                   </Link>
                 </div>
                 <p className="text-center text-[11px] text-muted-foreground">
@@ -350,10 +345,18 @@ export function LoginPage() {
 
       {/* Footer */}
       <footer className="border-t py-4 text-center text-xs text-muted-foreground px-4">
-        <span>FleetWala &copy; 2026. All rights reserved. </span>
-        <Link href="/legal/terms" className="underline hover:text-foreground ml-2">Terms</Link>
+        <span>FleetWala &copy; 2026.</span>
+        <Link href="/download" className="underline hover:text-foreground ml-2">Android App</Link>
         <span className="mx-1.5">·</span>
-        <Link href="/legal/privacy" className="underline hover:text-foreground">Privacy</Link>
+        <Link href="/terms" className="underline hover:text-foreground">Terms</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/privacy" className="underline hover:text-foreground">Privacy</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/refund-policy" className="underline hover:text-foreground">Refund</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/delete-account" className="underline hover:text-foreground">Delete Account</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/support" className="underline hover:text-foreground">Support</Link>
       </footer>
     </div>
   );

@@ -1,0 +1,568 @@
+.fw-stage {
+  background: #e6e6e6;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.fw {
+  --yellow: #ffce32;
+  --light: #f2f5f9;
+  --muted: #546686;
+  --line: #dce3ed;
+  --h: min(100dvh, 844px);
+  width: min(100vw, 390px);
+  height: var(--h);
+  position: relative;
+  overflow: auto;
+  background: #fff;
+  border-radius: 28px;
+  color: #14223d;
+  font:
+    15px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  scrollbar-width: none;
+}
+.fw :is(h1, h2, h3) {
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.fw button {
+  cursor: pointer;
+  font-weight: 700;
+}
+.fw button:disabled {
+  cursor: default;
+}
+.fw button:active:not(:disabled) {
+  filter: brightness(0.92);
+}
+.fw img {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+.fw-status {
+  display: flex;
+  justify-content: space-between;
+  position: absolute;
+  top: 13px;
+  left: 28px;
+  right: 48px;
+  font-size: 14px;
+  pointer-events: none;
+}
+.fw-status b + b {
+  font-size: 12px;
+}
+.fw-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+}
+.fw-brand b {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--yellow);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.fw-tour,
+.fw-profile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100%;
+  padding: clamp(36px, 6.4dvh, 54px) 24px clamp(24px, 6dvh, 50px);
+  gap: 14px;
+}
+.fw-tour {
+  text-align: center;
+  touch-action: pan-y;
+  user-select: none;
+}
+.fw-tour .fw-brand {
+  margin-bottom: 10px;
+}
+.fw-tour:has(+ dialog[open]) .fw-brand {
+  justify-content: center;
+  transform: translateY(12px);
+}
+.fw-art {
+  display: grid;
+  place-items: center;
+  height: clamp(163px, 36.73dvh, 310px);
+  overflow: hidden;
+  border-radius: 32px;
+  cursor: pointer;
+}
+.fw-art img {
+  max-width: 95.2%;
+  max-height: 100%;
+  transform: translateY(-2px);
+  object-fit: contain;
+}
+.fw-tour h1 {
+  font:
+    700 clamp(21px, 3.08dvh, 26px)/1.66 "Nirmala UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
+.fw p,
+.fw small,
+.fw-profile span {
+  color: var(--muted);
+}
+.fw-tour p {
+  margin-top: 21px;
+  font-size: 14px;
+}
+.fw-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  height: 46px;
+  gap: 10px;
+}
+.fw-progress i {
+  height: 9px;
+  width: 9px;
+  border-radius: 10px;
+  background: #d9dfe9;
+}
+.fw-progress i[aria-current="true"] {
+  width: 30px;
+  background: #14223d;
+}
+.fw-progress button {
+  position: absolute;
+  right: 12px;
+  width: 46px;
+  height: 46px;
+  background: var(--light);
+  border-radius: 50%;
+  font-size: 23px;
+}
+.fw .fw-action {
+  background: var(--yellow);
+  border-radius: 15px;
+  font-size: 16px;
+  height: 54px;
+  width: 100%;
+  flex: none;
+}
+.fw .fw-action:disabled {
+  background: #f5eac5;
+  color: #8d846a;
+}
+.fw dialog {
+  position: fixed;
+  inset: auto 0 max(0px, calc((100dvh - 844px) / 2));
+  width: min(100vw, 390px);
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 30px 30px 26px 26px;
+  background: white;
+  color: inherit;
+  padding: 0;
+}
+.fw dialog::backdrop {
+  background: #14223b77;
+}
+.fw dialog > *,
+.fw-profile {
+  padding: 0 24px 50px;
+}
+.fw .fw-grip {
+  display: block;
+  height: 31px;
+  width: 100%;
+  margin-bottom: 17px;
+}
+.fw-grip:before {
+  content: "";
+  display: block;
+  border-radius: 6px;
+  width: 48px;
+  height: 5px;
+  margin: auto;
+  background: var(--line);
+}
+.fw h2 {
+  font-size: 24px;
+}
+.fw dialog p {
+  margin: 10px 0 30px;
+}
+.fw-phone {
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+  background: var(--light);
+  padding: 0 18px;
+  height: 62px;
+  font-size: 20px;
+  font-weight: bold;
+}
+.fw-phone input,
+.fw-search input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+}
+.fw-phone input[maxlength="6"] {
+  letter-spacing: 20px;
+}
+.fw dialog .fw-phone + p {
+  font-size: 14px;
+  margin: 17px 0 31px;
+}
+.fw [role="alert"] {
+  color: #aa2331;
+  margin: 8px 0;
+}
+.fw-profile {
+  padding-top: 42px;
+  font-size: 14px;
+  gap: 10px;
+}
+.fw-profile h1 {
+  font-size: 28px;
+  margin-top: -12px;
+}
+.fw-profile label {
+  font-weight: 700;
+}
+.fw-profile :is(input:not([type]), select) {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  border-radius: 13px;
+  background: var(--light);
+  font-size: 16px;
+  font-weight: 400;
+  padding: 15px;
+  height: 55px;
+  appearance: none;
+}
+.fw-upload {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed #b6c9ed;
+  border-radius: 14px;
+  height: 88px;
+  margin: 9px 0 14px;
+  background: #f7f9fc;
+}
+.fw-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fw-upload:focus-within {
+  outline: 2px solid;
+}
+.fw-upload img {
+  padding: 11px;
+  background: #ffe899;
+  border-radius: 12px;
+  box-sizing: content-box;
+}
+.fw-profile .fw-upload span {
+  color: inherit;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fw small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+  font-size: 13px;
+}
+.fw-upload button {
+  margin-left: auto;
+  color: #a72b30;
+}
+.fw-feed {
+  padding: 39px 18px 90px;
+}
+.fw-feed
+  :is(
+    header,
+    .fw-company,
+    footer,
+    h3,
+    .fw-city,
+    .fw-search,
+    .fw-banner,
+    .fw-option,
+    nav
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fw-feed header button,
+.fw-company button,
+.fw-company strong {
+  display: grid;
+  place-items: center;
+  background: var(--light);
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 17px;
+}
+.fw-feed header button:first-of-type,
+.fw-company button {
+  margin-left: auto;
+}
+.fw-feed header button:last-child,
+.fw-company button[aria-pressed="true"] {
+  background: var(--yellow);
+}
+.fw-feed .fw-city {
+  font-weight: 400;
+  color: var(--muted);
+  gap: 6px;
+  margin: 16px 2px 20px;
+}
+.fw-city b,
+.fw-feed article b {
+  color: #14223d;
+  font-size: 16px;
+}
+.fw-search {
+  background: var(--light);
+  border-radius: 16px;
+  height: 52px;
+  margin: 0 6px 18px;
+  padding: 14px;
+}
+.fw-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.fw-feed .fw-banner {
+  border-radius: 19px;
+  overflow: hidden;
+  height: 141px;
+  margin: 0 6px;
+  background: var(--yellow);
+  padding-left: 14px;
+  font-size: clamp(15px, 5.1vw, 20px);
+  line-height: 1.2;
+  justify-content: space-between;
+  gap: 0;
+}
+.fw-banner img {
+  max-width: 49vw;
+  object-fit: contain;
+}
+.fw-cats {
+  display: flex;
+  gap: 8px;
+  margin: 16px -18px 14px 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.fw-cats button,
+.fw-feed h3 button,
+.fw-feed footer button {
+  font-size: 13px;
+  font-weight: 500;
+  color: #244f99;
+}
+.fw-cats button {
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  color: inherit;
+  white-space: nowrap;
+}
+.fw-cats button[aria-pressed="true"] {
+  background: #14223d;
+  color: white;
+  border-color: transparent;
+}
+.fw-feed h3,
+.fw-feed footer {
+  justify-content: space-between;
+  font-size: 17px;
+}
+.fw-feed article {
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  padding: 15px 14px;
+  margin-top: 11px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fw-company {
+  margin-bottom: 15px;
+}
+.fw-company strong {
+  background: #e6efff;
+  color: #154eb2;
+  width: 46px;
+  height: 46px;
+  font-size: 19px;
+}
+.fw-company button {
+  width: 36px;
+  height: 36px;
+}
+.fw-company small {
+  margin-top: 2px;
+}
+.fw-feed article > b {
+  font-size: 17px;
+}
+.fw-tags {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 13px 0;
+  font-size: 11px;
+  color: #14223d;
+}
+.fw-tags > * {
+  background: #eef1f5;
+  padding: 6px 9px;
+  border-radius: 7px;
+}
+.fw-tags em {
+  background: #dff5eb;
+  color: #00735c;
+  font-style: normal;
+}
+.fw-feed footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 13px;
+}
+.fw-feed nav {
+  position: fixed;
+  bottom: max(0px, calc((100dvh - 844px) / 2));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, 100vw);
+  background: white;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 28px 28px;
+  padding: 9px 15px 14px;
+  justify-content: space-around;
+  gap: 0;
+}
+.fw-feed nav button {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.fw-feed nav span {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 32px;
+  margin-bottom: 4px;
+  border-radius: 20px;
+}
+.fw-feed nav [aria-current="true"] span {
+  background: var(--yellow);
+}
+.fw-feed nav [aria-current="true"] {
+  color: #14223d;
+  font-weight: bold;
+}
+.fw-feed .fw-option {
+  width: 100%;
+  background: var(--light);
+  border-radius: 15px;
+  height: 60px;
+  margin-top: 14px;
+  padding: 16px;
+  font-size: 16px;
+}
+.fw-option[aria-pressed="true"] {
+  background: #fff3c4;
+}
+.fw-option img + img {
+  margin-left: auto;
+}
+.fw-feed dialog > div {
+  padding-bottom: 35px;
+}
+.fw-feed dialog p {
+  margin: 6px 0 22px;
+}
+@media (max-width: 480px) {
+  .fw,
+  .fw dialog,
+  .fw-feed nav {
+    width: 100vw;
+    bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .fw {
+    --h: 100dvh;
+    border-radius: 0;
+  }
+  .fw-feed nav {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+
+.fw-browse {
+  position: absolute;
+  top: 14px;
+  right: 24px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fw-tour .fw-brand {
+  letter-spacing: 0;
+}
+.fw-feed header {
+  padding-right: 6px;
+}
+.fw-feed article:nth-of-type(even) strong {
+  background: #efe6ff;
+  color: #7041e0;
+}
+.fw-feed dialog .fw-grip {
+  margin-bottom: 9px;
+}
+.fw-progress button {
+  font-family: system-ui;
+  font-weight: 900;
+}
+.fw-phone input {
+  padding-left: 8px;
+}
+.fw-phone input[maxlength="6"] {
+  padding-left: 0;
+  letter-spacing: 22px;
+}
+.fw-upload:has(button) {
+  background: #effbf5;
+  border-color: #a6ddc8;
+}

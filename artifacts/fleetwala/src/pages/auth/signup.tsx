@@ -26,11 +26,15 @@ type AccountType = 'worker' | 'employer';
 export function SignupPage() {
   const { t } = useI18n();
   const [, navigate] = useLocation();
-  const initialRole: AccountType =
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('role') === 'employer'
-      ? 'employer'
-      : 'worker';
-  const [role, setRole] = useState<AccountType>(initialRole);
+  const requestedWorker =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('role') === 'worker';
+  const [role, setRole] = useState<AccountType>('employer');
+
+  useEffect(() => {
+    if (requestedWorker) {
+      navigate('/download?from=web-login');
+    }
+  }, [requestedWorker, navigate]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -60,7 +64,7 @@ export function SignupPage() {
     const status = await resolveUserRoleStatus();
     if (status.role === 'employer' || role === 'employer') {
       const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-      if (!status.onboarded && !status.phoneVerified) {
+      if (!status.phoneVerified) {
         navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
       } else {
         navigate(target);
@@ -169,61 +173,31 @@ export function SignupPage() {
         <div className="w-full max-w-xl mx-auto">
           <div className="rise rounded-2xl border bg-card p-6 md:p-8 shadow-md">
             <div className="text-center max-w-md mx-auto mb-6">
-              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground" data-testid="heading-signup">
-                Create your FleetWala account
+                <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground" data-testid="heading-signup">
+                Create an Employer Account
               </h1>
               <p className="text-xs text-muted-foreground mt-1">
-                What would you like to do? Choose your path below to get started.
+                Post delivery, warehouse, driver & hub jobs free during launch.
               </p>
             </div>
 
-            {/* Role Selection Cards */}
-            <div className="grid grid-cols-2 gap-3 mb-6" role="radiogroup" aria-label="What would you like to do?">
-              <button
-                type="button"
-                onClick={() => setRole('worker')}
-                className={cn(
-                  'flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all',
-                  role === 'worker'
-                    ? 'border-primary bg-primary/5 shadow-sm'
-                    : 'border-border bg-card hover:bg-muted/50'
-                )}
-                data-testid="card-role-worker"
-              >
-                <div className="flex items-center justify-between w-full mb-2">
-                  <div className={cn('p-2 rounded-lg', role === 'worker' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>
-                    <UserRound className="h-5 w-5" />
-                  </div>
-                  {role === 'worker' && <span className="h-2 w-2 rounded-full bg-primary" />}
+            {/* Employer-only web signup + job-seeker Android redirect */}
+            <div className="mb-6 rounded-xl border border-[#dce3ed] bg-[#f2f5f9] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" data-testid="banner-worker-use-app">
+              <div className="flex items-start gap-2.5">
+                <UserRound className="h-5 w-5 shrink-0 text-[#14223d] mt-0.5" />
+                <div>
+                  <p className="text-xs font-bold text-[#14223d]">Looking for a delivery or warehouse job?</p>
+                  <p className="text-[11px] text-[#546686] mt-0.5">
+                    Job seeker sign-up is Android-only. Download the free FleetWala pilot app.
+                  </p>
                 </div>
-                <h3 className="font-bold text-sm text-foreground">I want a delivery job.</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                  {t('workerRoleDesc')}
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRole('employer')}
-                className={cn(
-                  'flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all',
-                  role === 'employer'
-                    ? 'border-primary bg-primary/5 shadow-sm'
-                    : 'border-border bg-card hover:bg-muted/50'
-                )}
-                data-testid="card-role-employer"
+              </div>
+              <Link
+                href="/download"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-[#ffce32] px-3.5 text-xs font-extrabold text-[#14223d] hover:bg-[#f2c228] whitespace-nowrap"
               >
-                <div className="flex items-center justify-between w-full mb-2">
-                  <div className={cn('p-2 rounded-lg', role === 'employer' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>
-                    <Building2 className="h-5 w-5" />
-                  </div>
-                  {role === 'employer' && <span className="h-2 w-2 rounded-full bg-primary" />}
-                </div>
-                <h3 className="font-bold text-sm text-foreground">I want to hire delivery workers.</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                  {t('employerRoleDesc')}
-                </p>
-              </button>
+                Download App
+              </Link>
             </div>
 
             {errorMsg && (
@@ -412,7 +386,9 @@ export function SignupPage() {
                 />
                 <Label htmlFor="agree-terms" className="text-xs font-normal text-muted-foreground leading-snug cursor-pointer">
                   I agree to the <Link href="/legal/terms" className="text-primary underline">Terms of Service</Link> and{' '}
-                  <Link href="/legal/privacy" className="text-primary underline">Privacy Policy</Link>. FleetWala protects worker contact details and guarantees zero registration fees.
+                  <Link href="/privacy" className="text-primary underline">Privacy Policy</Link>,{' '}
+                  <Link href="/refund-policy" className="text-primary underline">Refund Policy</Link> and{' '}
+                  <Link href="/community-guidelines" className="text-primary underline">Community Guidelines</Link>. FleetWala protects worker contact details and guarantees zero registration fees.
                 </Label>
               </div>
 
@@ -448,10 +424,18 @@ export function SignupPage() {
 
       {/* Footer */}
       <footer className="border-t py-4 text-center text-xs text-muted-foreground px-4">
-        <span>FleetWala &copy; 2026. All rights reserved. </span>
-        <Link href="/legal/terms" className="underline hover:text-foreground ml-2">Terms</Link>
+        <span>FleetWala &copy; 2026.</span>
+        <Link href="/download" className="underline hover:text-foreground ml-2">Android App</Link>
         <span className="mx-1.5">·</span>
-        <Link href="/legal/privacy" className="underline hover:text-foreground">Privacy</Link>
+        <Link href="/terms" className="underline hover:text-foreground">Terms</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/privacy" className="underline hover:text-foreground">Privacy</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/refund-policy" className="underline hover:text-foreground">Refund</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/delete-account" className="underline hover:text-foreground">Delete Account</Link>
+        <span className="mx-1.5">·</span>
+        <Link href="/support" className="underline hover:text-foreground">Support</Link>
       </footer>
     </div>
   );

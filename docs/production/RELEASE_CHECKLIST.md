@@ -1,0 +1,25 @@
+# FleetWala — Release Checklist
+
+- [x] Preserve all existing uncommitted user changes and database records.
+- [x] `PAYMENTS_ENABLED=false` enforced in API server (`403 PAYMENTS_DISABLED`), UI (`Free Launch Access`), and migration `036` DB trigger.
+- [x] Zero mock authentication or hardcoded OTPs in production builds (`FW_PREVIEW` strictly isolated to `com.fleetwala.seeker.preview`).
+- [x] Mandatory mobile verification enforced on ALL employer routes (including Google OAuth).
+- [x] White sidebar + golden yellow active nav + navy typography verified on Employer & Admin (`768 / 1280 / 1440px`).
+- [x] `@workspace/api-server` typecheck, tests (`11/12`, 1 skipped Docker), production build (`dist/index.mjs`), and live smoke check (`:5099`) PASS.
+- [x] `@workspace/fleetwala` typecheck, tests (`133/133`), and Vite build PASS.
+- [x] Android version bumped from `1.0.2+3` to `1.0.3+4` without overwriting v1.0.2 `FleetWala.apk` / `FleetWala.aab`.
+- [x] Android `upload.jks` signing key preserved untouched.
+- [x] `FW-BUG-009` permanently fixed: `vite.config.ts` `[FW-BUILD-GUARD]` verified, clean prod web build has **0 localhost leaks**.
+- [x] Backend Postgres Test #4 unskipped and passed (**12/12 PASS, 0 skipped**).
+- [x] Migrations `035` & `036` tested on isolated local PG17 (`EXIT=0`, idempotent, 100% row preservation, `FW-BUG-012`/`013` fixed).
+- [x] 14-step cross-platform E2E + API/Postgres restart persistence **PASS** (`verify-fw-p15-e2e.mjs`).
+- [x] Live Figma MCP visual audit verified (`Ankul Pal`) across all 3 official Figma files (`2:2`, `2:8`, `1:7`, `10:3`).
+- [x] Production domain ownership verified (`fleetwala.app`, `www.fleetwala.app`, `api.fleetwala.app`); unowned `staging.fleetwala.com` removed.
+- [ ] Rebuild Android `1.0.3+4` APK/AAB via hardened `.\build-release.ps1` (to include `FW-BUG-012`/`014` RPC param fixes).
+- [ ] Apply migrations `035` and `036` to hosted Supabase `jigbzsaaowtyaqhreplg` (after fresh `pg_dump` backup & founder approval).
+- [ ] Connect a physical Android device via USB and test `FleetWala-1.0.3.apk` end-to-end (onboarding, Google login, profile, resume upload, apply, chat, interviews, support).
+- [ ] Complete 1 owner live SMS OTP test on `+91XXXXXX3186` and purchase ConnectOTP credits + DLT header before public launch.
+- [ ] Configure Custom SMTP (Resend/Brevo) for email verification, password resets, and team invites.
+- [ ] Configure Firebase FCM (`google-services.json`) for background push notifications.
+- [ ] Review live Figma frames directly once Figma access is enabled.
+- [ ] Enable Supabase `auth_leaked_password_protection` warning in Dashboard Auth settings.

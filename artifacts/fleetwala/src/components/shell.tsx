@@ -1,3 +1,5 @@
+import {Workspace} from './workspace';
+import {useSearchIndex} from '@/lib/workspace-data';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import {
@@ -40,7 +42,7 @@ function isActive(href: string, loc: string) {
 
 export function Wordmark({ dark }: { dark?: boolean }) {
   return (
-    <Link href="/welcome" className="flex items-center gap-2 shrink-0" data-testid="link-home-logo">
+    <Link href="/download" className="flex items-center gap-2 shrink-0" data-testid="link-home-logo">
       <span className="flex h-8 overflow-hidden rounded-[6px] border-2 border-primary bg-primary text-primary-foreground shadow-xs">
         <span className="w-1.5 bg-accent" />
         <span className="flex items-center px-1.5 font-mono text-[11px] font-bold">FW</span>
@@ -72,12 +74,17 @@ export function LanguageSwitch() {
   );
 }
 
+function ConnectedWorkspace(props: React.ComponentProps<typeof Workspace>){
+  const index = useSearchIndex(props.role)
+  return <Workspace {...props} {...index}/>
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const [loc, navigate] = useLocation();
   const search = useSearch();
   const { state, online } = usePilot();
   const { session, user, roleStatus, logout } = useAuth();
-  const { lang, t } = useI18n();
+  const { lang, t, setLang } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const [empMoreOpen, setEmpMoreOpen] = useState(false);
 
@@ -118,7 +125,12 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const currentViewWorkspace = workspaceFor(loc);
   const ws = session ? userPrimaryWorkspace : currentViewWorkspace;
-  const dark = ws !== 'worker';
+  // Founder-approved design system: white sidebar across all workspaces (never a black sidebar).
+  const dark = false;
+
+  if (session && ws !== 'worker' && currentViewWorkspace === ws) {
+    return <ConnectedWorkspace role={ws} identity={identity} online={online} logout={logout} language={()=>setLang(lang==='en'?'hi':'en')} unread={unread}>{children}</ConnectedWorkspace>
+  }
 
   const NAV: Record<Workspace, NavItem[]> = {
     worker: [

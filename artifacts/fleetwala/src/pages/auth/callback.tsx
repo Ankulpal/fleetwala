@@ -70,20 +70,13 @@ export function AuthCallbackPage() {
                 navigate('/admin');
               } else if (status.role === 'employer') {
                 const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-                if (!status.onboarded && !status.phoneVerified) {
+                if (!status.phoneVerified) {
                   navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
                 } else {
                   navigate(target);
                 }
               } else {
-                const onboardingPath = nextPath
-                  ? `/onboarding/worker?next=${encodeURIComponent(nextPath)}`
-                  : '/onboarding/worker';
-                if (!status.onboarded && !status.phoneVerified) {
-                  navigate(`/verify-mobile?next=${encodeURIComponent(onboardingPath)}`);
-                } else {
-                  navigate(status.onboarded ? (nextPath ?? '/') : onboardingPath);
-                }
+                navigate('/download?from=web-login');
               }
             }
           });
@@ -96,20 +89,13 @@ export function AuthCallbackPage() {
           navigate('/admin');
         } else if (status.role === 'employer') {
           const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-          if (!status.onboarded && !status.phoneVerified) {
+          if (!status.phoneVerified) {
             navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
           } else {
             navigate(target);
           }
         } else {
-          const onboardingPath = nextPath
-            ? `/onboarding/worker?next=${encodeURIComponent(nextPath)}`
-            : '/onboarding/worker';
-          if (!status.onboarded && !status.phoneVerified) {
-            navigate(`/verify-mobile?next=${encodeURIComponent(onboardingPath)}`);
-          } else {
-            navigate(status.onboarded ? (nextPath ?? '/') : onboardingPath);
-          }
+          navigate('/download?from=web-login');
         }
       } catch (err: any) {
         setErrorMsg(err?.message || 'Authentication exchange failed.');

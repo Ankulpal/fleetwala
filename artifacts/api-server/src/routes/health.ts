@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { HealthCheckResponse } from "@workspace/api-zod";
+import { isPaymentsEnabled } from "../lib/feature-flags";
 
 declare const __FLEETWALA_GIT_COMMIT__: string | undefined;
 
@@ -13,7 +14,10 @@ router.get("/healthz", (_req, res) => {
   res.json({
     ...data,
     release: "fleetwala-v2",
+    service: "fleetwala-api",
     commit,
+    paymentsEnabled: isPaymentsEnabled(),
+    timestamp: new Date().toISOString(),
   });
 });
 

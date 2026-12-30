@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
@@ -102,6 +104,11 @@ export function createApiApp(): Express {
   );
 
   app.use((req: Request, res: Response, next: NextFunction) => {
+    // Never rate-limit lightweight health checks so platform monitors stay green
+    if (req.path === "/api/healthz" || req.path === "/healthz") {
+      next();
+      return;
+    }
     const ip = req.ip || req.socket.remoteAddress || "unknown";
     const now = Date.now();
     const existing = hits.get(ip);
@@ -131,6 +138,41 @@ export function createApiApp(): Express {
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
   app.use("/api", router);
+
+  // Optional static web + APK hosting fallback (enable via SERVE_STATIC_WEB=true
+  // when serving the built frontend directly from Render instead of Vercel).
+  if (process.env.SERVE_STATIC_WEB === "true") {
+    const staticRoot = path.resolve(
+      process.env.STATIC_WEB_DIR || path.join(process.cwd(), "artifacts/fleetwala/dist/public"),
+    );
+    if (fs.existsSync(staticRoot)) {
+      app.use(
+        express.static(staticRoot, {
+          index: false,
+          setHeaders: (res, filePath) => {
+            if (filePath.toLowerCase().endsWith(".apk")) {
+              res.setHeader("Content-Type", "application/vnd.android.package-archive");
+              res.setHeader("Content-Disposition", `attachment; filename="${path.basename(filePath)}"`);
+              res.setHeader("X-Content-Type-Options", "nosniff");
+              res.setHeader("Cache-Control", "public, max-age=3600");
+            }
+          },
+        }),
+      );
+      app.use((req: Request, res: Response, next: NextFunction) => {
+        if (req.method !== "GET" || req.path.startsWith("/api")) {
+          next();
+          return;
+        }
+        const indexPath = path.join(staticRoot, "index.html");
+        if (fs.existsSync(indexPath)) {
+          res.sendFile(indexPath);
+          return;
+        }
+        next();
+      });
+    }
+  }
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "Not found" });

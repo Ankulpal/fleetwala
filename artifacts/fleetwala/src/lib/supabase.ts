@@ -386,6 +386,31 @@ export type AuthCapabilities = {
   simulated?: boolean;
   otpLength: number;
   resendCooldownSeconds: number;
+  paymentsEnabled?: boolean;
+};
+
+export type BillingStatus = {
+  paymentsEnabled: boolean;
+  mode: 'free_access' | 'paid';
+  checkoutEnabled: boolean;
+  subscriptionsEnabled: boolean;
+  invoicesEnabled: boolean;
+  paidJobPostingRequired: boolean;
+  automaticChargesEnabled: boolean;
+  backgroundBillingEnabled: boolean;
+  message: string;
+};
+
+const DEFAULT_DISABLED_BILLING: BillingStatus = {
+  paymentsEnabled: false,
+  mode: 'free_access',
+  checkoutEnabled: false,
+  subscriptionsEnabled: false,
+  invoicesEnabled: false,
+  paidJobPostingRequired: false,
+  automaticChargesEnabled: false,
+  backgroundBillingEnabled: false,
+  message: 'Payments are disabled. All core hiring features are available free of charge during launch.',
 };
 
 const DEFAULT_DISABLED_CAPABILITIES: AuthCapabilities = {
@@ -440,9 +465,39 @@ export async function fetchAuthCapabilities(): Promise<AuthCapabilities> {
         typeof data.resendCooldownSeconds === 'number' && data.resendCooldownSeconds > 0
           ? data.resendCooldownSeconds
           : 30,
+      paymentsEnabled: data.paymentsEnabled === true,
     };
   } catch {
     return DEFAULT_DISABLED_CAPABILITIES;
+  }
+}
+
+export async function fetchBillingStatus(): Promise<BillingStatus> {
+  try {
+    const base = resolveApiBaseUrl();
+    const res = await fetch(`${base}/api/billing/status`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return DEFAULT_DISABLED_BILLING;
+    const data = (await res.json()) as Partial<BillingStatus>;
+    const enabled = data.paymentsEnabled === true;
+    return {
+      paymentsEnabled: enabled,
+      mode: enabled ? 'paid' : 'free_access',
+      checkoutEnabled: enabled && data.checkoutEnabled === true,
+      subscriptionsEnabled: enabled && data.subscriptionsEnabled === true,
+      invoicesEnabled: enabled && data.invoicesEnabled === true,
+      paidJobPostingRequired: enabled && data.paidJobPostingRequired === true,
+      automaticChargesEnabled: false,
+      backgroundBillingEnabled: false,
+      message:
+        typeof data.message === 'string' && data.message.trim().length > 0
+          ? data.message
+          : DEFAULT_DISABLED_BILLING.message,
+    };
+  } catch {
+    return DEFAULT_DISABLED_BILLING;
   }
 }
 
