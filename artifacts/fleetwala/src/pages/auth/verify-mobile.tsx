@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LanguageSwitch, PilotChip, Wordmark } from '@/components/shell';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { MobileOtpForm } from '@/components/mobile-otp-form';
 import {
   type AuthCapabilities,
@@ -225,20 +226,41 @@ export function VerifyMobilePage() {
                     <Button type="button" onClick={() => void handleVerifiedSuccess()}>{lang === 'hi' ? 'स्थिति जाँचें' : 'Check status'}</Button>
                   </div>
                 ) : doneRedirecting || !needsOtp || !caps ? (
-                  <p className="flex items-center gap-2 text-sm" role="status">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {doneRedirecting || !needsOtp
-                      ? (lang === 'hi' ? 'खाता जाँच रहे हैं…' : 'Checking your account…')
-                      : (lang === 'hi' ? 'SMS सेवा से जुड़ रहे हैं…' : 'Connecting to the SMS service…')}
-                  </p>
+                  <div className="space-y-3" role="status" aria-label={lang === 'hi' ? 'SMS सेवा जाँच रहे हैं' : 'Checking SMS service'}>
+                    <p className="flex items-center gap-2 text-sm text-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                      <span>
+                        {doneRedirecting || !needsOtp
+                          ? (lang === 'hi' ? 'खाता जाँच रहे हैं…' : 'Checking your account…')
+                          : (lang === 'hi' ? 'SMS सेवा से जुड़ रहे हैं (कुछ सेकंड लग सकते हैं)…' : 'Connecting to the SMS service (may take a few seconds)…')}
+                      </span>
+                    </p>
+                    {!doneRedirecting && needsOtp && (
+                      <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                        <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                        <div className="h-9 w-full animate-pulse rounded bg-muted" />
+                      </div>
+                    )}
+                  </div>
                 ) : !caps.phoneAuthEnabled ? (
                   <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm" role="alert">
-                    <p>{caps.checkFailed
-                      ? (lang === 'hi' ? 'SMS सेवा से कनेक्ट नहीं हो पाया। कुछ देर बाद फिर कोशिश करें।' : 'Could not reach the SMS service. Please try again shortly.')
-                      : t('mobileOtpUnavailable')}</p>
-                    <Button type="button" variant="outline" onClick={() => setCheck((n) => n + 1)} data-testid="retry-otp-service">
-                      {lang === 'hi' ? 'फिर से जाँचें' : 'Try again'}
-                    </Button>
+                    <p>
+                      {caps.failureReason === 'rate_limited'
+                        ? (lang === 'hi' ? 'अभी बहुत अनुरोध आ रहे हैं। कृपया थोड़ी देर बाद फिर जाँचें।' : 'The SMS status check is temporarily rate-limited. Please wait a moment and try again.')
+                        : caps.failureReason === 'warmup_html' || caps.failureReason === 'timeout'
+                        ? (lang === 'hi' ? 'SMS सेवा अभी शुरू हो रही है। नीचे “फिर से जाँचें” दबाएं — इससे कोई OTP नहीं भेजा जाएगा।' : 'The SMS service is still warming up. Tap Try again below — this will not send an OTP.')
+                        : caps.checkFailed
+                        ? (lang === 'hi' ? 'SMS सेवा से कनेक्ट नहीं हो पाया। कुछ देर बाद फिर जाँचें — इससे कोई OTP नहीं भेजा जाएगा।' : 'Could not reach the SMS service right now. Try again shortly — this will not send an OTP.')
+                        : t('mobileOtpUnavailable')}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" variant="outline" onClick={() => setCheck((n) => n + 1)} data-testid="retry-otp-service">
+                        {lang === 'hi' ? 'फिर से जाँचें' : 'Try again'}
+                      </Button>
+                      <a href={SUPPORT_MAILTO} className="text-xs font-semibold text-primary underline underline-offset-2">
+                        {SUPPORT_EMAIL}
+                      </a>
+                    </div>
                   </div>
                 ) : (
                   <MobileOtpForm

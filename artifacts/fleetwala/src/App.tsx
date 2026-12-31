@@ -11,6 +11,7 @@ import { Shell } from '@/components/shell';
 import { I18nProvider } from '@/lib/i18n';
 import { PilotProvider } from '@/lib/store';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import { COMPANY_SETUP, employerDestination, isEmployerFlow } from '@/lib/employer-setup';
 import { gate, liveMode, releaseMisconfigured } from '@/lib/supabase';
 
@@ -148,15 +149,50 @@ function isIndexablePublicRoute(loc: string) {
   );
 }
 
+function RoleResolutionRetry({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
+  return (
+    <div className="min-h-[100dvh] flex items-center justify-center bg-background p-6">
+      <div className="max-w-md w-full rounded-2xl border bg-card p-6 text-center space-y-4 shadow-sm" data-testid="panel-role-retry">
+        <h1 className="text-xl font-bold text-foreground">Account check paused / खाता जाँच रुकी हुई है</h1>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          We could not confirm your account role right now. Your session is safe — retry below instead of creating a new account.
+          <br />
+          हम अभी आपके खाते की भूमिका की पुष्टि नहीं कर सके। नया खाता न बनाएं — नीचे फिर से कोशिश करें।
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            data-testid="button-retry-role"
+          >
+            Try again / फिर से कोशिश करें
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-semibold hover:bg-muted"
+          >
+            Sign out
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Need help? <a href={SUPPORT_MAILTO} className="underline font-semibold">{SUPPORT_EMAIL}</a>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function RootIndexRoute() {
-  const { ready, session, roleStatus } = useAuth();
-  if (ready && session && roleStatus.isAdmin) {
+  const { ready, roleResolved, session, roleStatus } = useAuth();
+  if (ready && roleResolved && session && roleStatus.isAdmin) {
     return <Redirect to={ADMIN_BASE} />;
   }
-  if (ready && session && liveMode && isEmployerFlow(roleStatus, session.user)) {
+  if (ready && roleResolved && session && liveMode && isEmployerFlow(roleStatus, session.user)) {
     return <Redirect to={employerDestination(roleStatus)} replace />;
   }
-  if (ready && session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
+  if (ready && roleResolved && session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
     return <Redirect to="/employer" />;
   }
   return <HomePage />;
@@ -164,7 +200,7 @@ function RootIndexRoute() {
 
 function Router() {
   const [loc] = useLocation();
-  const { ready: authReady, session, roleStatus, logout } = useAuth();
+  const { ready: authReady, roleResolved, roleError, refreshRole, session, roleStatus, logout } = useAuth();
   useEffect(() => {
     const titles: Record<string, string> = {
       '/download': 'Download FleetWala Android App (Pilot)',
@@ -241,6 +277,18 @@ function Router() {
   if (
     authReady &&
     session &&
+    !roleResolved &&
+    roleError &&
+    !isLegalOrSupport &&
+    loc !== '/auth/callback'
+  ) {
+    return <RoleResolutionRetry onRetry={() => void refreshRole()} onSignOut={logout} />;
+  }
+
+  if (
+    authReady &&
+    session &&
+    roleResolved &&
     !roleStatus.isAdmin &&
     !roleStatus.preproductionAuthorized &&
     !isLegalOrSupport &&
@@ -252,7 +300,7 @@ function Router() {
   // Route email confirmation, OAuth returns and direct URLs before mounting Shell.
   const companySetup = loc === COMPANY_SETUP;
   if (liveMode && (companySetup || loc === '/employer' || loc.startsWith('/employer/'))) {
-    if (!authReady) return <RouteFallback />;
+    if (!authReady || (session && !roleResolved)) return <RouteFallback />;
     if (!session && companySetup) return <Redirect to="/login?next=%2Fonboarding%2Femployer" replace />;
     if (session && !roleStatus.isAdmin) {
       if (isEmployerFlow(roleStatus, session.user)) {

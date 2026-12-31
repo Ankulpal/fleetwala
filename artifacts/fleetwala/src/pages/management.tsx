@@ -244,7 +244,7 @@ export function AdminSettings() {
   });
   const { data: caps } = useQuery({
     queryKey: ["admin-auth-capabilities"],
-    queryFn: fetchAuthCapabilities,
+    queryFn: ({ signal }) => fetchAuthCapabilities(signal),
     staleTime: 60000,
   });
   const rows = [

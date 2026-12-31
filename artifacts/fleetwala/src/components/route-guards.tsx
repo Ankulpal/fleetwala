@@ -117,9 +117,9 @@ export function AuthLoadingScreen() {
 }
 
 export function ProtectedAdminRoute({ children }: { children: ReactNode }) {
-  const { ready, session, roleStatus } = useAuth();
+  const { ready, roleResolved, session, roleStatus } = useAuth();
 
-  if (!ready) {
+  if (!ready || (session && !roleResolved)) {
     return <AuthLoadingScreen />;
   }
 
@@ -131,10 +131,10 @@ export function ProtectedAdminRoute({ children }: { children: ReactNode }) {
 }
 
 export function ProtectedEmployerRoute({ children }: { children: ReactNode }) {
-  const { ready, session, roleStatus } = useAuth();
+  const { ready, roleResolved, session, roleStatus } = useAuth();
   const [loc] = useLocation();
 
-  if (!ready) {
+  if (!ready || (session && !roleResolved)) {
     return <AuthLoadingScreen />;
   }
 
@@ -188,9 +188,9 @@ export function ProtectedEmployerRoute({ children }: { children: ReactNode }) {
 }
 
 export function ProtectedWorkerRoute({ children }: { children: ReactNode }) {
-  const { ready, session, roleStatus } = useAuth();
+  const { ready, roleResolved, session, roleStatus } = useAuth();
 
-  if (!ready) {
+  if (!ready || (session && !roleResolved)) {
     return <AuthLoadingScreen />;
   }
 

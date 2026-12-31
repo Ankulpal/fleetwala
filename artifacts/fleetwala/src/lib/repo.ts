@@ -1986,6 +1986,34 @@ export async function createPrivateDocumentSignedUrl(storagePath: string): Promi
   return { ok: true, data: data.signedUrl };
 }
 
+export interface EmployerProfileDetails {
+  id: string;
+  legal_name: string;
+  display_name: string | null;
+  employer_type: string;
+  business_kind: string | null;
+  city: string | null;
+  address_line: string | null;
+  website: string | null;
+  company_size: string | null;
+  description: string | null;
+  official_email: string | null;
+  verification_state: string;
+  verification_note: string | null;
+}
+
+export async function getLiveEmployerProfile(employerId: string): Promise<EmployerProfileDetails | null> {
+  const c = getSupabase();
+  if (!c || !employerId) return null;
+  const { data, error } = await c
+    .from('employers')
+    .select('id, legal_name, display_name, employer_type, business_kind, city, address_line, website, company_size, description, official_email, verification_state, verification_note')
+    .eq('id', employerId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as EmployerProfileDetails;
+}
+
 export async function updateLiveEmployerProfile(params: {
   employerId: string;
   legalName?: string;

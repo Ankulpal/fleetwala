@@ -32,7 +32,7 @@ function getSafeNextPath(): string | null {
 export function LoginPage() {
   const { t } = useI18n();
   const [, navigate] = useLocation();
-  const { ready, session, user, roleStatus: status } = useAuth();
+  const { ready, roleResolved, session, user, roleStatus: status } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -52,7 +52,7 @@ export function LoginPage() {
 
   // Wait for one trusted role lookup, including on SMS and OAuth sign-in.
   useEffect(() => {
-    if (!ready || !session || !user) return;
+    if (!ready || !roleResolved || !session || !user) return;
     const nextPath = getSafeNextPath();
     if (status.role === 'admin') {
       navigate(ADMIN_BASE, { replace: true });
@@ -68,7 +68,7 @@ export function LoginPage() {
     } else {
       navigate('/download?from=web-login', { replace: true });
     }
-  }, [ready, session, user, status, navigate]);
+  }, [ready, roleResolved, session, user, status, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

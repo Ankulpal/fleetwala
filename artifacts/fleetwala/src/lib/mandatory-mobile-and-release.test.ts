@@ -171,9 +171,13 @@ describe('Mandatory Verified Mobile & Pre-Production Release Hardening', () => {
     const loginSrc = readSrc('src/pages/auth/login.tsx');
     const signupSrc = readSrc('src/pages/auth/signup.tsx');
     const cbSrc = readSrc('src/pages/auth/callback.tsx');
+    const setupSrc = readSrc('src/lib/employer-setup.ts');
     const empBlock = loginSrc.slice(loginSrc.indexOf("status.role === 'employer'"), loginSrc.indexOf("} else {", loginSrc.indexOf("status.role === 'employer'")));
     assert.ok(empBlock.includes('if (!status.phoneVerified)'), 'Login employer branch must check !status.phoneVerified even when onboarded');
-    assert.ok(signupSrc.includes('if (!status.phoneVerified)'), 'Signup must gate unverified employers');
+    assert.ok(
+      signupSrc.includes('employerDestination(status, nextPath)') && setupSrc.includes('status.phoneVerified ? target : `/verify-mobile?next='),
+      'Signup must gate unverified employers via employerDestination'
+    );
     assert.ok(cbSrc.includes('if (!status.phoneVerified)'), 'OAuth callback must gate unverified employers');
 
     const flagsSrc = readSrc('../api-server/src/lib/feature-flags.ts');

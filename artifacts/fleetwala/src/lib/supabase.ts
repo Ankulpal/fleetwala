@@ -382,6 +382,8 @@ export async function signInWithOAuth(provider: 'google' | 'github', targetRole:
 export type AuthCapabilities = {
   phoneAuthEnabled: boolean;
   checkFailed?: boolean;
+  failureReason?: 'timeout' | 'rate_limited' | 'warmup_html' | 'service_error' | 'network';
+  httpStatus?: number;
   mode: 'connectotp_test' | 'connectotp_live_test' | 'connectotp_live' | 'msg91_hook' | 'local_test' | 'disabled';
   provider?: 'connectotp' | 'msg91' | 'local_test';
   simulated?: boolean;
@@ -445,7 +447,21 @@ export async function fetchAuthCapabilities(signal?: AbortSignal): Promise<AuthC
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true };
+    if (res.status === 429) {
+      return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true, failureReason: 'rate_limited', httpStatus: 429 };
+    }
+    if (!res.ok) {
+      return {
+        ...DEFAULT_DISABLED_CAPABILITIES,
+        checkFailed: true,
+        failureReason: res.status >= 500 ? 'service_error' : 'network',
+        httpStatus: res.status,
+      };
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true, failureReason: 'warmup_html', httpStatus: res.status };
+    }
     const data = (await res.json()) as Partial<AuthCapabilities>;
     const allowedModes: AuthCapabilities['mode'][] = [
       'connectotp_test',
@@ -469,8 +485,13 @@ export async function fetchAuthCapabilities(signal?: AbortSignal): Promise<AuthC
           : 30,
       paymentsEnabled: data.paymentsEnabled === true,
     };
-  } catch {
-    return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true };
+  } catch (err: unknown) {
+    const isAbort = Boolean(err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError');
+    return {
+      ...DEFAULT_DISABLED_CAPABILITIES,
+      checkFailed: true,
+      failureReason: isAbort ? 'timeout' : 'network',
+    };
   }
 }
 

@@ -1,6 +1,7 @@
 import {Records} from '@/components/records';
 import {TeamRoster,BillingHistory} from '@/components/organization';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
 import {
   active as activeJob,
   shortlisted,
@@ -69,7 +70,7 @@ import {
   getLiveRecruiterNotes, saveLiveRecruiterNote,
   getLiveSavedCandidates, toggleLiveSavedCandidate,
   getLiveApplicantDocuments, createPrivateDocumentSignedUrl,
-  rescheduleLiveInterview, updateLiveEmployerProfile,
+  rescheduleLiveInterview, getLiveEmployerProfile, updateLiveEmployerProfile,
   type ApplicantDocumentRow,
   type LiveApplicant,
 } from '@/lib/repo';
@@ -186,6 +187,74 @@ function RecruiterMobileRequiredBanner({ returnPath }: { returnPath: string }) {
   );
 }
 
+function CompanyVerificationBanner({
+  state,
+  note,
+  onCompanyPage = false,
+}: {
+  state?: string | null;
+  note?: string | null;
+  onCompanyPage?: boolean;
+}) {
+  const { lang } = useI18n();
+  const hi = lang === 'hi';
+  if (!state || state === 'verified') return null;
+
+  const isBlocked = state === 'suspended' || state === 'rejected';
+  const title =
+    state === 'suspended'
+      ? (hi ? 'कंपनी खाता निलंबित है' : 'Company account suspended')
+      : state === 'rejected'
+      ? (hi ? 'कंपनी सत्यापन अस्वीकार किया गया' : 'Company verification rejected')
+      : state === 'info_required'
+      ? (hi ? 'कंपनी की अतिरिक्त जानकारी चाहिए' : 'Additional company details needed')
+      : (hi ? 'कंपनी सत्यापन लंबित है' : 'Company verification pending');
+
+  const body =
+    state === 'suspended'
+      ? (hi ? 'नई जॉब पोस्ट करने से पहले सहायता से संपर्क करें।' : 'Contact support before submitting new listings.')
+      : state === 'rejected' || state === 'info_required'
+      ? (hi
+          ? 'कृपया कंपनी प्रोफ़ाइल में जानकारी अपडेट करें ताकि दोबारा समीक्षा हो सके।'
+          : 'Update your company profile details so our team can re-review your organization.')
+      : (hi
+          ? 'आप अभी जॉब ड्राफ्ट बना सकते हैं। कंपनी सत्यापन और जॉब समीक्षा पूरी होते ही जॉब्स उम्मीदवारों को लाइव दिखेंगी।'
+          : 'You can save job drafts now. Listings go live to candidates after company verification and job review.');
+
+  return (
+    <div
+      className={cn(
+        'mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border p-4 text-xs',
+        isBlocked ? 'border-destructive/40 bg-destructive/10' : 'border-amber-500/40 bg-amber-500/10',
+      )}
+      role="status"
+      data-testid={`banner-company-${state}`}
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertCircle className={cn('h-4 w-4 shrink-0 mt-0.5', isBlocked ? 'text-destructive' : 'text-amber-800')} />
+        <div>
+          <p className="font-semibold text-sm text-foreground">{title}</p>
+          <p className="mt-0.5 text-muted-foreground">{body}</p>
+          {note && <p className="mt-1 font-medium text-foreground">{note}</p>}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {!onCompanyPage && (
+          <Link
+            href="/employer/company"
+            className="inline-flex h-8 items-center rounded-md border bg-background px-3 font-semibold text-foreground hover:bg-muted"
+          >
+            {hi ? 'कंपनी प्रोफ़ाइल देखें' : 'View company profile'}
+          </Link>
+        )}
+        <a href={SUPPORT_MAILTO} className="text-[11px] font-semibold text-primary underline">
+          {SUPPORT_EMAIL}
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function EmployerOverview() {
   const { jobs, apps, interviews, employer, liveOrg, orgName, isLive, loading } = useEmployer();
   const { user, roleStatus } = useAuth();
@@ -195,6 +264,7 @@ export function EmployerOverview() {
   return <>
     {isLive && !liveOrg && <OrgRequiredBanner />}
     {isLive && user && !roleStatus.isAdmin && !roleStatus.phoneVerified && <RecruiterMobileRequiredBanner returnPath="/employer" />}
+    {isLive && liveOrg && <CompanyVerificationBanner state={liveOrg.verification_state} />}
     <HiringOverview firstName={identity.firstName} jobs={jobs} apps={apps} interviews={interviews}/>
   </>
 }
@@ -905,6 +975,7 @@ export function EmployerJobs() {
     <div>
       {isLive && !loading && !liveOrg && <OrgRequiredBanner />}
       {recruiterMobileMissing && <RecruiterMobileRequiredBanner returnPath="/employer/jobs" />}
+      {isLive && liveOrg && <CompanyVerificationBanner state={liveOrg.verification_state} />}
       <PageHeader
         eyebrow={orgName}
         title="Jobs"
@@ -2191,11 +2262,18 @@ export function EmployerCompanyProfile() {
   const { user, roleStatus, refreshRole } = useAuth();
   const { lang } = useI18n();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const identity = resolveAccountIdentity({ user, roleStatus, lang });
+  const { data: profileDetails } = useQuery({
+    queryKey: ['employer-profile', user?.id, liveOrg?.id],
+    enabled: Boolean(isLive && user?.id && liveOrg?.id),
+    queryFn: () => getLiveEmployerProfile(liveOrg!.id),
+    staleTime: 60_000,
+  });
   const [recruiterName, setRecruiterName] = useState(identity.isFallback ? '' : identity.displayName);
   const [savingName, setSavingName] = useState(false);
   const [companyName, setCompanyName] = useState(orgName);
-  const [businessKind, setBusinessKind] = useState(employer?.kind || 'logistics_company');
+  const [businessKind, setBusinessKind] = useState('logistics_company');
   const [companySize, setCompanySize] = useState('11-50');
   const [officialEmail, setOfficialEmail] = useState(user?.email || '');
   const [companyCity, setCompanyCity] = useState(employer?.city || 'Delhi NCR');
@@ -2203,16 +2281,27 @@ export function EmployerCompanyProfile() {
   const [website, setWebsite] = useState('');
   const [description, setDescription] = useState('');
   const [savingCompany, setSavingCompany] = useState(false);
-  const kindLabel = EMPLOYER_BUSINESS_KINDS.find((k) => k.code === employer?.kind)?.label || employer?.kind || 'Logistics Partner';
+  const activeKind = profileDetails?.business_kind || employer?.kind || 'logistics_company';
+  const kindLabel = EMPLOYER_BUSINESS_KINDS.find((k) => k.code === activeKind)?.label || activeKind || 'Logistics Partner';
 
   useEffect(() => {
     if (!identity.isFallback) setRecruiterName(identity.displayName);
   }, [identity.displayName, identity.isFallback]);
 
   useEffect(() => {
-    setCompanyName(orgName);
-    if (employer?.kind) setBusinessKind(employer.kind);
-  }, [orgName, employer?.kind]);
+    if (profileDetails) {
+      setCompanyName(profileDetails.legal_name || orgName);
+      if (profileDetails.business_kind) setBusinessKind(profileDetails.business_kind);
+      if (profileDetails.company_size) setCompanySize(profileDetails.company_size);
+      if (profileDetails.official_email) setOfficialEmail(profileDetails.official_email);
+      if (profileDetails.city) setCompanyCity(profileDetails.city);
+      setAddressLine(profileDetails.address_line || '');
+      setWebsite(profileDetails.website || '');
+      setDescription(profileDetails.description || '');
+    } else {
+      setCompanyName(orgName);
+    }
+  }, [profileDetails, orgName]);
 
   const handleSaveCompany = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2238,6 +2327,7 @@ export function EmployerCompanyProfile() {
         toast({ title: 'Update failed', description: res.error, variant: 'destructive' });
         return;
       }
+      await queryClient.invalidateQueries({ queryKey: ['employer-profile'] });
       refreshLive();
       await refreshRole();
       toast({ title: 'Company profile updated', description: 'Changes persisted to the database.' });
@@ -2277,6 +2367,13 @@ export function EmployerCompanyProfile() {
         title="Company"
         description="Recruiter identity and organization trust details displayed alongside your verified delivery listings."
       />
+      {isLive && liveOrg && (
+        <CompanyVerificationBanner
+          state={profileDetails?.verification_state || liveOrg.verification_state}
+          note={profileDetails?.verification_note}
+          onCompanyPage
+        />
+      )}
       <div className="rounded-2xl border bg-card p-6 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

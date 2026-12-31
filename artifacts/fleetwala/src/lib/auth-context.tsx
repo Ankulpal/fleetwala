@@ -12,6 +12,8 @@ export interface AuthContextValue {
   user: User | null;
   status: 'initializing' | 'authenticated' | 'unauthenticated' | 'error';
   ready: boolean;
+  roleResolved: boolean;
+  roleError: boolean;
   authError: string | null;
   roleStatus: UserRoleStatus;
   refreshRole: () => Promise<UserRoleStatus>;
@@ -37,6 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [status, setStatus] = useState<AuthContextValue['status']>(supabaseConfigured ? 'initializing' : 'unauthenticated');
   const [ready, setReady] = useState(!supabaseConfigured);
+  const [roleResolved, setRoleResolved] = useState(!supabaseConfigured);
+  const [roleError, setRoleError] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [roleStatus, setRoleStatus] = useState<UserRoleStatus>(defaultRoleStatus);
   const lastUserIdRef = useRef<string | null>(null);
@@ -45,14 +49,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshRole = useCallback(async (): Promise<UserRoleStatus> => {
     const expectedUid = lastUserIdRef.current;
     const request = ++roleRequest.current;
+    if (!expectedUid) {
+      setRoleResolved(true);
+      setRoleError(false);
+      return defaultRoleStatus;
+    }
     try {
       const res = await resolveUserRoleStatus();
       if (lastUserIdRef.current === expectedUid && request === roleRequest.current) {
         setRoleStatus(res);
+        setRoleResolved(true);
+        setRoleError(false);
       }
       return res;
     } catch (err: any) {
       console.warn('[AuthProvider] Failed to resolve role status:', err);
+      if (lastUserIdRef.current === expectedUid && request === roleRequest.current) {
+        setRoleResolved(false);
+        setRoleError(true);
+      }
       return defaultRoleStatus;
     }
   }, []);
@@ -69,13 +84,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let receivedChange = false;
     let roleTimer: ReturnType<typeof setTimeout> | undefined;
 
-    // Timeout guard: never hang on infinite loading screen
+    // Timeout guard: never hang on infinite loading screen, and never misclassify an unresolved session as a worker.
     const timeoutTimer = setTimeout(() => {
-      if (isMounted) {
-        setReady(true);
+      if (!isMounted) return;
+      if (lastUserIdRef.current) {
+        setRoleResolved(false);
+        setRoleError(true);
+      } else {
         setStatus('unauthenticated');
+        setRoleResolved(true);
       }
-    }, 4000);
+      setReady(true);
+    }, 12000);
 
     c.auth.getSession()
       .then(async ({ data, error }) => {
@@ -85,13 +105,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.warn('[AuthProvider] getSession error:', error.message);
           setAuthError(error.message);
           setSession(null);
+          setRoleResolved(true);
+          setRoleError(false);
           setStatus('error');
         } else {
           lastUserIdRef.current = data.session?.user?.id ?? null;
           setSession(data.session);
           setStatus(data.session ? 'authenticated' : 'unauthenticated');
           if (data.session) {
+            setRoleResolved(false);
+            setRoleError(false);
             await refreshRole();
+          } else {
+            setRoleResolved(true);
+            setRoleError(false);
           }
         }
         if (isMounted && !receivedChange) setReady(true);
@@ -102,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthError(err instanceof Error ? err.message : String(err));
         setSession(null);
         setStatus('unauthenticated');
+        setRoleResolved(true);
+        setRoleError(false);
         setReady(true);
       });
 
@@ -119,8 +148,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       setStatus(s ? 'authenticated' : 'unauthenticated');
       setAuthError(null);
-      if (!s) setReady(true);
-      else if (userChanged) setReady(false);
+      if (!s) {
+        setRoleResolved(true);
+        setRoleError(false);
+        setReady(true);
+      } else if (userChanged) {
+        setRoleResolved(false);
+        setRoleError(false);
+        setReady(false);
+      }
 
       if (event === 'SIGNED_OUT' || (previousUid !== null && userChanged)) {
         roleRequest.current++;
@@ -165,6 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setStatus('unauthenticated');
     setRoleStatus(defaultRoleStatus);
+    setRoleResolved(true);
+    setRoleError(false);
     await signOut();
     navigate('/download');
   }, [queryClient, navigate]);
@@ -176,6 +214,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         status,
         ready,
+        roleResolved,
+        roleError,
         authError,
         roleStatus,
         refreshRole,

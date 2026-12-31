@@ -20,12 +20,14 @@ import {
 import { sanitizeNextPath } from '@/lib/rules';
 import { useI18n } from '@/lib/i18n';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
-import { resolveUserRoleStatus } from '@/lib/repo';
+import { useAuth } from '@/lib/auth-context';
+import { employerDestination } from '@/lib/employer-setup';
 
 type AccountType = 'worker' | 'employer';
 
 export function SignupPage() {
   const { t } = useI18n();
+  const { refreshRole } = useAuth();
   const [, navigate] = useLocation();
   const requestedWorker =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('role') === 'worker';
@@ -62,23 +64,11 @@ export function SignupPage() {
       : null;
 
   const handleMobileSignupSuccess = async () => {
-    const status = await resolveUserRoleStatus();
+    const status = await refreshRole();
     if (status.role === 'employer' || role === 'employer') {
-      const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-      if (!status.phoneVerified) {
-        navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
-      } else {
-        navigate(target);
-      }
+      navigate(employerDestination(status, nextPath), { replace: true });
     } else {
-      const onboardingPath = nextPath
-        ? `/onboarding/worker?next=${encodeURIComponent(nextPath)}`
-        : '/onboarding/worker';
-      if (!status.onboarded && !status.phoneVerified) {
-        navigate(`/verify-mobile?next=${encodeURIComponent(onboardingPath)}`);
-      } else {
-        navigate(status.onboarded ? (nextPath ?? '/') : onboardingPath);
-      }
+      navigate('/download?from=web-login', { replace: true });
     }
   };
 
@@ -125,12 +115,11 @@ export function SignupPage() {
 
       // If user session exists immediately (email confirmation disabled in Supabase)
       if (res.session) {
-        const status = await resolveUserRoleStatus();
-        const onboardingPath = role === 'employer' ? '/onboarding/employer' : '/onboarding/worker';
-        if (!status.phoneVerified) {
-          navigate(`/verify-mobile?next=${encodeURIComponent(onboardingPath)}`);
+        const status = await refreshRole();
+        if (role === 'employer') {
+          navigate(employerDestination(status, nextPath), { replace: true });
         } else {
-          navigate(onboardingPath);
+          navigate('/download?from=web-login', { replace: true });
         }
       } else {
         // Confirmation link sent

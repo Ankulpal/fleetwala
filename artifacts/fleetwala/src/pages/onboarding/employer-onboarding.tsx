@@ -14,6 +14,7 @@ import { DELIVERY_CATEGORIES, EMPLOYER_BUSINESS_KINDS } from '@/lib/taxonomy';
 import { getSupabase, liveMode } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { registerLiveEmployer, updateLiveEmployerProfile } from '@/lib/repo';
+import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type EmployerType = 'company' | 'vendor_dsp' | 'recruitment_agency';
@@ -23,6 +24,8 @@ const STEP_LABELS = ['Recruiter', 'Business Details', 'Hiring Scope', 'Verificat
 export function EmployerOnboardingPage() {
   const [, navigate] = useLocation();
   const { user, roleStatus, refreshRole } = useAuth();
+  const { lang } = useI18n();
+  const hi = lang === 'hi';
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [checkRegistration, setCheckRegistration] = useState(false);
 
@@ -156,10 +159,12 @@ export function EmployerOnboardingPage() {
               <span className="text-xs text-muted-foreground">Employer Workspace Onboarding</span>
             </div>
             <h1 className="mt-3 text-2xl md:text-3xl font-extrabold tracking-tight" data-testid="heading-employer-onboarding">
-              Register your company
+              {hi ? 'अपनी कंपनी रजिस्टर करें' : 'Register your company'}
             </h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              Add your company details to start hiring. New companies are reviewed before jobs go live.
+              {hi
+                ? 'भर्ती शुरू करने के लिए अपनी कंपनी का विवरण जोड़ें। नई कंपनियों की जांच के बाद ही जॉब्स लाइव होंगी।'
+                : 'Add your company details to start hiring. New companies are reviewed before jobs go live.'}
             </p>
 
             <div className="mt-4 grid grid-cols-5 gap-1.5">

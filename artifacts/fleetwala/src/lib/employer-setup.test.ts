@@ -42,3 +42,53 @@ test('do not reroute admin or established workers', () => {
   assert.equal(isEmployerFlow(fresh, { ...google, user_metadata: { role: 'worker' } }), false);
   assert.equal(isEmployerFlow(fresh), false);
 });
+
+test('direct /employer, /employer/company, and /verify-mobile?next=%2Femployer stay consistent', () => {
+  assert.equal(employerDestination(employer, '/employer/company'), '/verify-mobile?next=%2Fonboarding%2Femployer');
+  assert.equal(employerDestination(verified, '/verify-mobile?next=%2Femployer'), COMPANY_SETUP);
+  assert.equal(employerDestination(member, '/employer/company'), '/employer/company');
+});
+
+test('fetchAuthCapabilities classifies 429, 5xx, HTML warmup, timeout, and valid JSON cleanly', async () => {
+  const { fetchAuthCapabilities } = await import('./supabase.ts');
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ phoneAuthEnabled: true, mode: 'connectotp_live', otpLength: 6, resendCooldownSeconds: 30, paymentsEnabled: false }), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+      })) as typeof fetch;
+    const ok = await fetchAuthCapabilities();
+    assert.equal(ok.phoneAuthEnabled, true);
+    assert.equal(ok.checkFailed, undefined);
+    assert.equal(ok.paymentsEnabled, false);
+
+    globalThis.fetch = (async () => new Response('Too Many Requests', { status: 429 })) as typeof fetch;
+    const rl = await fetchAuthCapabilities();
+    assert.equal(rl.phoneAuthEnabled, false);
+    assert.equal(rl.checkFailed, true);
+    assert.equal(rl.failureReason, 'rate_limited');
+    assert.equal(rl.httpStatus, 429);
+
+    globalThis.fetch = (async () => new Response('<html>warming up</html>', { status: 200, headers: { 'content-type': 'text/html' } })) as typeof fetch;
+    const html = await fetchAuthCapabilities();
+    assert.equal(html.checkFailed, true);
+    assert.equal(html.failureReason, 'warmup_html');
+
+    globalThis.fetch = (async () => new Response('bad gateway', { status: 502 })) as typeof fetch;
+    const srv = await fetchAuthCapabilities();
+    assert.equal(srv.checkFailed, true);
+    assert.equal(srv.failureReason, 'service_error');
+
+    globalThis.fetch = (async () => {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      throw err;
+    }) as typeof fetch;
+    const to = await fetchAuthCapabilities();
+    assert.equal(to.checkFailed, true);
+    assert.equal(to.failureReason, 'timeout');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
