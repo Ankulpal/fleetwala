@@ -261,4 +261,16 @@ describe('Pre-Deployment Security, Privacy, Location & Workflow Regression Audit
     assert.ok(vercelSrc.includes('/operations/(.*)'), 'vercel.json must apply private no-store headers to /operations/*');
     assert.ok(vercelSrc.includes('X-Robots-Tag'), 'vercel.json must set X-Robots-Tag noindex on /operations/*');
   });
+
+  it('11. FW-P16.2 employer avatar uses rounded gold Google photo with initials fallback while preserving company and admin icons', () => {
+    const wsSrc = readSrc('src/components/workspace.tsx');
+    assert.ok(wsSrc.includes('failedPhoto'), 'workspace.tsx must track failed photo URL for fallback');
+    assert.ok(wsSrc.includes('googleusercontent'), 'workspace.tsx must allowlist Google profile photo origins');
+    assert.ok(wsSrc.includes('referrerPolicy="no-referrer"'), 'workspace.tsx must omit referrer when loading Google photo');
+    assert.ok(wsSrc.includes('onError={() => setFailedPhoto(photo)}'), 'workspace.tsx must fall back to initials on broken image');
+    assert.ok(wsSrc.includes('identity.initials || "FW"'), 'workspace.tsx must fall back to initials or FW when photo is missing');
+    assert.ok(wsSrc.includes('#f5d87d'), 'workspace.tsx must apply gold outer ring frame to employer avatar');
+    assert.match(wsSrc, /admin\s*\?\s*\(\s*<span className="fw-avatar gold">\{identity\.initials\}<\/span>/, 'admin avatar must remain unchanged');
+    assert.ok(wsSrc.includes('<span className="fw-avatar blue">{initials(org)}</span>'), 'company icon must remain unchanged');
+  });
 });

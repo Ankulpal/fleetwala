@@ -7,7 +7,13 @@
 **Default Public Android Pilot APK:** `D:\Downloads\Fleet-Wala-Builder\pilot\FleetWala-1.0.4-pilot.apk` (`1.0.4+5`, `56,026,675` bytes, `53.43 MB`, SHA-256 `c489780363704029f32bba16326660e8e48d55535abda81dd1747847b585c49c`)  
 **New Controlled-Test Android APK:** `D:\Downloads\Fleet-Wala-Builder\pilot\FleetWala-1.0.5-pilot.apk` (`1.0.5+6`, `56,157,987` bytes, `53.56 MB`, SHA-256 `438cc9fb01fe75c10f03c878e6eb19be63178b98512067694849eeda7fde0f61`, Cert SHA-256 `6cea218d88e270387065a66ec3d8a7155cd0a26b04a8e90130dc14a8c39dc1fc` — awaiting physical phone check)  
 **Private Play Store AAB:** `D:\Downloads\Fleet-Wala-Builder\play-store\FleetWala-1.0.4-play.aab` (`42,611,763` bytes, `40.64 MB`, SHA-256 `a793205be3bbf90cc29db86e46c32d4be2e0f9a2100cb4989615ac95b125b6f8` — PRIVATE ONLY)  
-**Last Updated:** 2026-12-30  
+**Last Updated:** 2026-12-31  
+
+## Completed in FW-P16.2 (One-Time Live Pilot Cleanup + Employer Avatar Reconciliation)
+See full evidence in [FW-P16.2-REPORT.md](FW-P16.2-REPORT.md).
+- **LIVE One-Time Cleanup (`VERIFIED` + Idempotent No-Op):** Removed exact `6` old non-admin Auth users (`EMPLOYER_ONLY: 1`, `WORKER_ONLY: 3`, `AUTH_NO_PROFILE: 2`) and obsolete pilot rows (`employers=0`, `workers=0`, `jobs=0`, `apps=0`, `convs=0`, `messages=0`, `anon get_public_published_jobs=0`). Original Admin Auth ID, `admin_principals=1`, `["email", "google"]` identities, `user_accounts=1`, and `45` governance `audit_log` rows (`8` admin actors) preserved untouched. Run 2 = strict `0` no-op.
+- **Fresh-Signup Readiness:** Verified in isolated local rehearsal (same email/phone → new Auth ID, `0` restored profiles) + live `/auth/v1/settings` (`email`, `google`, `phone` enabled; `disable_signup: false`). Zero dummy users/jobs left on live.
+- **Employer Avatar (`02bbd5d6beb3bda8e63b0dbfc40483292ee11c1e`):** Reconciled cleanly and confirmed already LIVE on `https://fleetwala.app` (`index-m9M6idOj.js`). Added unit test #11 (`predeployment-audit.test.ts`: **11/11 PASS**) and fixed `App.tsx` dev-mode `lazy` import order bug. Interactive local browser smoke test marked **`BLOCKED`** (AUIT webview timeout).
 
 ## Completed in FW-P16.1
 See full evidence in [FW-P16.1-STATUS.md](FW-P16.1-STATUS.md).

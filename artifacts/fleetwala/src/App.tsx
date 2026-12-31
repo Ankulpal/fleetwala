@@ -1,6 +1,4 @@
 import { ADMIN_BASE, adminPath, isRetiredAdminPath } from '@/lib/routes';
-const AdminSeekers = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSeekers})));
-const AdminSettings = lazy(() => import('@/pages/management').then(m=>({default:m.AdminSettings})));
 import { type ReactNode, Suspense, lazy, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Switch, useLocation, Router as WouterRouter, Redirect } from 'wouter';
@@ -44,6 +42,8 @@ const AdminEmployers = lazy(() => import('@/pages/admin').then((m) => ({ default
 const AdminReports = lazy(() => import('@/pages/admin').then((m) => ({ default: m.AdminReports })));
 const AdminAudit = lazy(() => import('@/pages/admin').then((m) => ({ default: m.AdminAudit })));
 const AdminSupport = lazy(() => import('@/pages/admin').then((m) => ({ default: m.AdminSupport })));
+const AdminSeekers = lazy(() => import('@/pages/management').then((m) => ({ default: m.AdminSeekers })));
+const AdminSettings = lazy(() => import('@/pages/management').then((m) => ({ default: m.AdminSettings })));
 
 const PrivacyPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('@/pages/legal').then((m) => ({ default: m.TermsPage })));
