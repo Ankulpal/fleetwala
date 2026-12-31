@@ -94,7 +94,39 @@ export function Workspace({
     setQuery("");
     window.scrollTo(0, 0);
   }, [loc]);
-  const avatar = <span className="fw-avatar gold">{identity.initials}</span>;
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const photo = identity.avatarUrl;
+  const showPhoto = photo && photo !== failedPhoto &&
+    /^https:\/\/lh[0-9]+\.googleusercontent\.com\//i.test(photo);
+  const avatar = admin ? (
+    <span className="fw-avatar gold">{identity.initials}</span>
+  ) : (
+    <span
+      className="fw-avatar gold"
+      aria-hidden="true"
+      style={{
+        flexShrink: 0,
+        borderRadius: 14,
+        overflow: "hidden",
+        background: "linear-gradient(145deg, #ffe996, #ffce36 75%)",
+        color: "#14233f",
+        fontWeight: 800,
+        boxShadow: "0 0 0 2px #fff, 0 0 0 3px #f5d87d",
+      }}
+    >
+      {showPhoto ? (
+        <img
+          src={photo}
+          alt=""
+          referrerPolicy="no-referrer"
+          style={{ width: "100%", height: "100%", objectFit: "cover", minWidth: 0, minHeight: 0 }}
+          onError={() => setFailedPhoto(photo)}
+        />
+      ) : (
+        identity.initials || "FW"
+      )}
+    </span>
+  );
   const side = (
     <>
       <Link href={root} className="fw-brand">
