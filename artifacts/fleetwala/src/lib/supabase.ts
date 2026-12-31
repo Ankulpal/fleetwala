@@ -381,6 +381,7 @@ export async function signInWithOAuth(provider: 'google' | 'github', targetRole:
 
 export type AuthCapabilities = {
   phoneAuthEnabled: boolean;
+  checkFailed?: boolean;
   mode: 'connectotp_test' | 'connectotp_live_test' | 'connectotp_live' | 'msg91_hook' | 'local_test' | 'disabled';
   provider?: 'connectotp' | 'msg91' | 'local_test';
   simulated?: boolean;
@@ -436,14 +437,15 @@ function resolveApiBaseUrl(): string {
   return '';
 }
 
-export async function fetchAuthCapabilities(): Promise<AuthCapabilities> {
+export async function fetchAuthCapabilities(signal?: AbortSignal): Promise<AuthCapabilities> {
   try {
     const base = resolveApiBaseUrl();
     const res = await fetch(`${base}/api/auth/capabilities`, {
+      signal,
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) return DEFAULT_DISABLED_CAPABILITIES;
+    if (!res.ok) return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true };
     const data = (await res.json()) as Partial<AuthCapabilities>;
     const allowedModes: AuthCapabilities['mode'][] = [
       'connectotp_test',
@@ -454,7 +456,7 @@ export async function fetchAuthCapabilities(): Promise<AuthCapabilities> {
       'disabled',
     ];
     return {
-      phoneAuthEnabled: Boolean(data.phoneAuthEnabled),
+      phoneAuthEnabled: data.phoneAuthEnabled === true,
       mode: allowedModes.includes(data.mode as AuthCapabilities['mode'])
         ? (data.mode as AuthCapabilities['mode'])
         : 'disabled',
@@ -468,7 +470,7 @@ export async function fetchAuthCapabilities(): Promise<AuthCapabilities> {
       paymentsEnabled: data.paymentsEnabled === true,
     };
   } catch {
-    return DEFAULT_DISABLED_CAPABILITIES;
+    return { ...DEFAULT_DISABLED_CAPABILITIES, checkFailed: true };
   }
 }
 

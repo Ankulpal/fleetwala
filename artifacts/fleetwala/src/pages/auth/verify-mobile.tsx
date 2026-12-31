@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { useQueryClient } from '@tanstack/react-query';
+import { employerDestination, isEmployerFlow } from '@/lib/employer-setup';
 import {
   AlertCircle, ArrowRight, CheckCircle2, LifeBuoy, Loader2, LogIn,
   LogOut, ShieldCheck, Smartphone,
@@ -11,7 +11,6 @@ import { MobileOtpForm } from '@/components/mobile-otp-form';
 import {
   type AuthCapabilities,
   fetchAuthCapabilities,
-  getSupabase,
 } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { resolveAccountIdentity } from '@/lib/identity';
@@ -26,7 +25,6 @@ function getSearchParam(name: string): string | null {
 
 export function VerifyMobilePage() {
   const [, navigate] = useLocation();
-  const queryClient = useQueryClient();
   const { ready, session, user, roleStatus, refreshRole, logout } = useAuth();
   const { lang, t } = useI18n();
 
@@ -34,46 +32,60 @@ export function VerifyMobilePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [doneRedirecting, setDoneRedirecting] = useState(false);
 
+  const [check, setCheck] = useState(0);
+  const [syncFailed, setSyncFailed] = useState(false);
   const safeNext = sanitizeNextPath(getSearchParam('next'));
   const isChangeFlow = getSearchParam('change') === '1';
 
+  const employer = isEmployerFlow(roleStatus, user);
+  const showSetup = employer && !roleStatus.employerOrg && !isChangeFlow && !safeNext?.startsWith('/invite/');
+  const needsOtp = ready && !!session && (!roleStatus.phoneVerified || isChangeFlow);
+
   useEffect(() => {
+    if (!needsOtp) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     let active = true;
-    fetchAuthCapabilities().then((res) => {
+    setCaps(null);
+    void fetchAuthCapabilities(controller.signal).then((res) => {
+      clearTimeout(timer);
       if (active) setCaps(res);
     });
     return () => {
       active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, []);
+  }, [needsOtp, check]);
 
-  const destinationAfterVerify = () => {
-    if (safeNext) return safeNext;
-    if (roleStatus.isAdmin) return ADMIN_BASE;
-    if (roleStatus.isEmployer || roleStatus.role === 'employer') {
-      return roleStatus.onboarded ? '/employer' : '/onboarding/employer';
-    }
-    return roleStatus.onboarded ? '/' : '/onboarding/worker';
+  const destinationAfterVerify = (current: typeof roleStatus) => {
+    if (current.isAdmin) return safeNext || ADMIN_BASE;
+    if (isEmployerFlow(current, user)) return employerDestination(current, safeNext);
+    return safeNext || (current.onboarded ? '/' : '/onboarding/worker');
   };
 
   useEffect(() => {
     if (ready && session && roleStatus.phoneVerified && !isChangeFlow && !doneRedirecting) {
-      setDoneRedirecting(true);
-      navigate(destinationAfterVerify());
+      navigate(destinationAfterVerify(roleStatus), { replace: true });
     }
-  }, [ready, session, roleStatus.phoneVerified, roleStatus.role, roleStatus.onboarded, isChangeFlow, doneRedirecting, navigate]);
+  }, [ready, session, roleStatus, isChangeFlow, doneRedirecting, navigate, safeNext]);
 
   const handleVerifiedSuccess = async () => {
     setErrorMsg(null);
+    setSyncFailed(false);
     setDoneRedirecting(true);
     try {
-      await getSupabase()?.auth.refreshSession().catch(() => undefined);
-      await refreshRole();
-      queryClient.invalidateQueries();
+      // The link OTP already updated the signed-in account. Read its current server status.
+      const fresh = await refreshRole();
+      if (fresh.phoneVerified) {
+        navigate(destinationAfterVerify(fresh), { replace: true });
+        return;
+      }
     } catch {
-      // ignore refresh glitch; destination re-resolves state
+      // Retry the status read without sending a second OTP.
     }
-    navigate(destinationAfterVerify());
+    setDoneRedirecting(false);
+    setSyncFailed(true);
   };
 
   const handleSignInWithExistingMobile = async () => {
@@ -118,7 +130,9 @@ export function VerifyMobilePage() {
                 {isChangeFlow ? t('verifyMobileChangeHeading') : t('verifyMobileHeading')}
               </h1>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                {t('verifyMobileSubtitle')}
+                {showSetup
+                  ? (lang === 'hi' ? 'पहले मोबाइल नंबर की पुष्टि करें। इसके बाद अपनी कंपनी रजिस्टर करें।' : 'Verify your number to continue to company registration.')
+                  : t('verifyMobileSubtitle')}
               </p>
             </div>
 
@@ -168,6 +182,14 @@ export function VerifyMobilePage() {
                   )}
                 </div>
 
+                {showSetup && (
+                  <ol className="grid grid-cols-3 gap-2 text-center text-xs font-semibold" aria-label="Employer setup">
+                    <li className="border-t-4 border-emerald-500 pt-2">{lang === 'hi' ? 'खाता ✓' : 'Account ✓'}</li>
+                    <li aria-current="step" className="border-t-4 border-amber-400 pt-2">{lang === 'hi' ? 'मोबाइल OTP' : 'Mobile OTP'}</li>
+                    <li className="border-t-4 border-muted pt-2 text-muted-foreground">{lang === 'hi' ? 'कंपनी रजिस्ट्रेशन' : 'Register company'}</li>
+                  </ol>
+                )}
+
                 {errorMsg && (
                   <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive space-y-2" role="alert" data-testid="alert-verify-mobile-error">
                     <div className="flex items-start gap-2">
@@ -197,9 +219,26 @@ export function VerifyMobilePage() {
                   </div>
                 )}
 
-                {caps && !caps.phoneAuthEnabled ? (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900">
-                    {t('mobileOtpUnavailable')}
+                {syncFailed ? (
+                  <div className="space-y-3 text-sm" role="alert">
+                    <p>{lang === 'hi' ? 'पुष्टि की स्थिति अभी नहीं मिली। दोबारा OTP भेजने की ज़रूरत नहीं है।' : 'Verification status is still pending. Check again without sending another code.'}</p>
+                    <Button type="button" onClick={() => void handleVerifiedSuccess()}>{lang === 'hi' ? 'स्थिति जाँचें' : 'Check status'}</Button>
+                  </div>
+                ) : doneRedirecting || !needsOtp || !caps ? (
+                  <p className="flex items-center gap-2 text-sm" role="status">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {doneRedirecting || !needsOtp
+                      ? (lang === 'hi' ? 'खाता जाँच रहे हैं…' : 'Checking your account…')
+                      : (lang === 'hi' ? 'SMS सेवा से जुड़ रहे हैं…' : 'Connecting to the SMS service…')}
+                  </p>
+                ) : !caps.phoneAuthEnabled ? (
+                  <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm" role="alert">
+                    <p>{caps.checkFailed
+                      ? (lang === 'hi' ? 'SMS सेवा से कनेक्ट नहीं हो पाया। कुछ देर बाद फिर कोशिश करें।' : 'Could not reach the SMS service. Please try again shortly.')
+                      : t('mobileOtpUnavailable')}</p>
+                    <Button type="button" variant="outline" onClick={() => setCheck((n) => n + 1)} data-testid="retry-otp-service">
+                      {lang === 'hi' ? 'फिर से जाँचें' : 'Try again'}
+                    </Button>
                   </div>
                 ) : (
                   <MobileOtpForm
@@ -220,8 +259,8 @@ export function VerifyMobilePage() {
                 </div>
 
                 <div className="pt-1 flex items-center justify-between text-xs text-muted-foreground border-t">
-                  <Link href="/" className="hover:text-foreground inline-flex items-center gap-1">
-                    Browse jobs without applying <ArrowRight className="h-3 w-3" />
+                  <Link href={employer ? '/contact' : '/'} className="hover:text-foreground inline-flex items-center gap-1">
+                    {employer ? (lang === 'hi' ? 'संपर्क करें' : 'Contact us') : (lang === 'hi' ? 'होम' : 'Home')} <ArrowRight className="h-3 w-3" />
                   </Link>
                   <Link href="/support" className="hover:text-foreground">
                     {t('navHelp')}

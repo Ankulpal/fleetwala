@@ -14,14 +14,14 @@ import {
   fetchAuthCapabilities,
   signInWithEmail,
   signInWithOAuth,
-  useSession,
   supabaseConfigured,
 } from '@/lib/supabase';
 import { sanitizeNextPath } from '@/lib/rules';
 import { useI18n } from '@/lib/i18n';
 import { ADMIN_BASE } from '@/lib/routes';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/components/brand-logo';
-import { resolveUserRoleStatus } from '@/lib/repo';
+import { useAuth } from '@/lib/auth-context';
+import { employerDestination, isEmployerFlow } from '@/lib/employer-setup';
 import heroImg from '@/assets/hero-street.webp';
 
 function getSafeNextPath(): string | null {
@@ -32,7 +32,7 @@ function getSafeNextPath(): string | null {
 export function LoginPage() {
   const { t } = useI18n();
   const [, navigate] = useLocation();
-  const { session, user } = useSession();
+  const { ready, session, user, roleStatus: status } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -50,30 +50,25 @@ export function LoginPage() {
     };
   }, []);
 
-  const redirectAfterSignIn = async () => {
+  // Wait for one trusted role lookup, including on SMS and OAuth sign-in.
+  useEffect(() => {
+    if (!ready || !session || !user) return;
     const nextPath = getSafeNextPath();
-    const status = await resolveUserRoleStatus();
     if (status.role === 'admin') {
-      navigate(ADMIN_BASE);
-    } else if (status.role === 'employer') {
-      const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
+      navigate(ADMIN_BASE, { replace: true });
+    } else if (status.role === 'employer' || isEmployerFlow(status, user)) {
+      const target = employerDestination(status, nextPath);
       if (!status.phoneVerified) {
-        navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
+        navigate(target, { replace: true });
       } else {
         navigate(target);
       }
+    } else if (nextPath && /^\/invite\/[a-zA-Z0-9_-]+$/.test(nextPath)) {
+      navigate(nextPath, { replace: true });
     } else {
-      // Job-seeker web portal is disabled; direct workers to the Android app download page
-      navigate('/download?from=web-login');
+      navigate('/download?from=web-login', { replace: true });
     }
-  };
-
-  // If already signed in, resolve trusted backend role and redirect
-  useEffect(() => {
-    if (session && user) {
-      void redirectAfterSignIn();
-    }
-  }, [session, user, navigate]);
+  }, [ready, session, user, status, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,8 +82,6 @@ export function LoginPage() {
         setBusy(false);
         return;
       }
-
-      await redirectAfterSignIn();
     } catch {
       setErrorMsg('Network error. Please check your connection and try again.');
     } finally {
@@ -186,7 +179,7 @@ export function LoginPage() {
                     resendCooldownSeconds={caps.resendCooldownSeconds}
                     disabled={busy}
                     onError={setErrorMsg}
-                    onSuccess={redirectAfterSignIn}
+                    onSuccess={() => setBusy(false)}
                   />
                   <div className="relative my-4 text-center text-xs">
                     <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>

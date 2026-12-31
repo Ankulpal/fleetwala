@@ -41,11 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [roleStatus, setRoleStatus] = useState<UserRoleStatus>(defaultRoleStatus);
   const lastUserIdRef = useRef<string | null>(null);
 
+  const roleRequest = useRef(0);
   const refreshRole = useCallback(async (): Promise<UserRoleStatus> => {
     const expectedUid = lastUserIdRef.current;
+    const request = ++roleRequest.current;
     try {
       const res = await resolveUserRoleStatus();
-      if (lastUserIdRef.current === expectedUid) {
+      if (lastUserIdRef.current === expectedUid && request === roleRequest.current) {
         setRoleStatus(res);
       }
       return res;
@@ -64,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let isMounted = true;
+    let receivedChange = false;
+    let roleTimer: ReturnType<typeof setTimeout> | undefined;
 
     // Timeout guard: never hang on infinite loading screen
     const timeoutTimer = setTimeout(() => {
@@ -75,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     c.auth.getSession()
       .then(async ({ data, error }) => {
-        if (!isMounted) return;
+        if (!isMounted || receivedChange) return;
         clearTimeout(timeoutTimer);
         if (error) {
           console.warn('[AuthProvider] getSession error:', error.message);
@@ -90,10 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await refreshRole();
           }
         }
-        setReady(true);
+        if (isMounted && !receivedChange) setReady(true);
       })
       .catch((err) => {
-        if (!isMounted) return;
+        if (!isMounted || receivedChange) return;
         clearTimeout(timeoutTimer);
         setAuthError(err instanceof Error ? err.message : String(err));
         setSession(null);
@@ -101,16 +105,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setReady(true);
       });
 
-    const { data: authSub } = c.auth.onAuthStateChange(async (event, s) => {
-      if (!isMounted) return;
+    // Keep the Supabase listener synchronous. refreshRole calls auth.getUser()
+    // and must run after the auth operation has released its lock.
+    const { data: authSub } = c.auth.onAuthStateChange((event, s) => {
+      if (!isMounted || event === 'INITIAL_SESSION') return;
+      receivedChange = true;
+      clearTimeout(timeoutTimer);
+      clearTimeout(roleTimer);
       const nextUid = s?.user?.id ?? null;
-      const userChanged = lastUserIdRef.current !== null && lastUserIdRef.current !== nextUid;
+      const previousUid = lastUserIdRef.current;
+      const userChanged = previousUid !== nextUid;
       lastUserIdRef.current = nextUid;
       setSession(s);
       setStatus(s ? 'authenticated' : 'unauthenticated');
-      setReady(true);
+      setAuthError(null);
+      if (!s) setReady(true);
+      else if (userChanged) setReady(false);
 
-      if (event === 'SIGNED_OUT' || userChanged) {
+      if (event === 'SIGNED_OUT' || (previousUid !== null && userChanged)) {
+        roleRequest.current++;
         queryClient.clear();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event(SESSION_RESET_EVENT));
@@ -118,14 +131,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRoleStatus(defaultRoleStatus);
       }
 
-      if (s && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
-        queryClient.invalidateQueries();
-        await refreshRole();
+      if (s) {
+        roleTimer = setTimeout(() => {
+          if (!isMounted || lastUserIdRef.current !== nextUid) return;
+          void refreshRole().then(() => {
+            if (isMounted && lastUserIdRef.current === nextUid) setReady(true);
+          });
+        }, 0);
       }
     });
 
     return () => {
       isMounted = false;
+      clearTimeout(roleTimer);
       clearTimeout(timeoutTimer);
       authSub?.subscription?.unsubscribe();
     };

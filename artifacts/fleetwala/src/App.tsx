@@ -11,7 +11,8 @@ import { Shell } from '@/components/shell';
 import { I18nProvider } from '@/lib/i18n';
 import { PilotProvider } from '@/lib/store';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
-import { gate, releaseMisconfigured } from '@/lib/supabase';
+import { COMPANY_SETUP, employerDestination, isEmployerFlow } from '@/lib/employer-setup';
+import { gate, liveMode, releaseMisconfigured } from '@/lib/supabase';
 
 import { ProtectedAdminRoute, ProtectedEmployerRoute, ProtectedWorkerRoute } from '@/components/route-guards';
 import { FindJobs, JobDetail, SavedJobs, WorkerHome } from '@/pages/worker-jobs';
@@ -152,6 +153,9 @@ function RootIndexRoute() {
   if (ready && session && roleStatus.isAdmin) {
     return <Redirect to={ADMIN_BASE} />;
   }
+  if (ready && session && liveMode && isEmployerFlow(roleStatus, session.user)) {
+    return <Redirect to={employerDestination(roleStatus)} replace />;
+  }
   if (ready && session && (roleStatus.isEmployer || roleStatus.employerOrg)) {
     return <Redirect to="/employer" />;
   }
@@ -243,6 +247,24 @@ function Router() {
     loc !== '/auth/callback'
   ) {
     return <PreproductionRestricted onSignOut={logout} />;
+  }
+
+  // Route email confirmation, OAuth returns and direct URLs before mounting Shell.
+  const companySetup = loc === COMPANY_SETUP;
+  if (liveMode && (companySetup || loc === '/employer' || loc.startsWith('/employer/'))) {
+    if (!authReady) return <RouteFallback />;
+    if (!session && companySetup) return <Redirect to="/login?next=%2Fonboarding%2Femployer" replace />;
+    if (session && !roleStatus.isAdmin) {
+      if (isEmployerFlow(roleStatus, session.user)) {
+        const target = employerDestination(roleStatus, loc);
+        // The registration page finishes any in-flight profile write before leaving.
+        if (target !== loc && !(companySetup && roleStatus.phoneVerified && roleStatus.employerOrg)) {
+          return <Redirect to={target} replace />;
+        }
+      } else if (companySetup) {
+        return <Redirect to="/download" replace />;
+      }
+    }
   }
 
   if (isPublic(loc)) {

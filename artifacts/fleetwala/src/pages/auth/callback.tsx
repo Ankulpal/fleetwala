@@ -6,6 +6,7 @@ import { Wordmark, PilotChip } from '@/components/shell';
 import { getSupabase } from '@/lib/supabase';
 import { ADMIN_BASE } from '@/lib/routes';
 import { resolveUserRoleStatus } from '@/lib/repo';
+import { employerDestination, isEmployerFlow } from '@/lib/employer-setup';
 import { sanitizeNextPath } from '@/lib/rules';
 
 function getSafeNextFromUrl(): string | null {
@@ -19,6 +20,9 @@ export function AuthCallbackPage() {
   const [processing, setProcessing] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     async function handleAuth() {
       const c = getSupabase();
       if (!c) {
@@ -56,55 +60,58 @@ export function AuthCallbackPage() {
 
         // Get session and resolve trusted role
         const { data: { session } } = await c.auth.getSession();
-        if (!session) {
-          // If no session found yet, wait for onAuthStateChange once
-          const { data: authListener } = c.auth.onAuthStateChange(async (event, s) => {
-            if (s) {
-              authListener.subscription.unsubscribe();
-              if (event === 'PASSWORD_RECOVERY') {
-                navigate('/reset-password');
-                return;
-              }
-              const nextPath = getSafeNextFromUrl();
-              const status = await resolveUserRoleStatus();
-              if (status.role === 'admin') {
-                navigate(ADMIN_BASE);
-              } else if (status.role === 'employer') {
-                const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-                if (!status.phoneVerified) {
-                  navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
-                } else {
-                  navigate(target);
-                }
-              } else {
-                navigate('/download?from=web-login');
-              }
+        if (!active) return;
+        const finish = async (current: NonNullable<typeof session>) => {
+          const nextPath = getSafeNextFromUrl();
+          const status = await resolveUserRoleStatus();
+          if (!active) return;
+          if (status.role === 'admin') {
+            navigate(ADMIN_BASE);
+          } else if (status.role === 'employer' || isEmployerFlow(status, current.user)) {
+            const target = employerDestination(status, nextPath);
+            if (!status.phoneVerified) {
+              navigate(target, { replace: true });
+            } else {
+              navigate(target);
             }
-          });
+          } else {
+            navigate('/download?from=web-login');
+          }
+        };
+        if (session) {
+          await finish(session);
           return;
         }
-
-        const nextPath = getSafeNextFromUrl();
-        const status = await resolveUserRoleStatus();
-        if (status.role === 'admin') {
-          navigate(ADMIN_BASE);
-        } else if (status.role === 'employer') {
-          const target = status.onboarded ? (nextPath ?? '/employer') : '/onboarding/employer';
-          if (!status.phoneVerified) {
-            navigate(`/verify-mobile?next=${encodeURIComponent(target)}`);
-          } else {
-            navigate(target);
+        const fail = () => {
+          if (!active) return;
+          unsubscribe?.();
+          setErrorMsg('Sign-in could not be confirmed. Please sign in again.');
+          setProcessing(false);
+        };
+        timeout = setTimeout(fail, 15000);
+        const { data } = c.auth.onAuthStateChange((event, s) => {
+          if (!active || !s) return;
+          clearTimeout(timeout);
+          unsubscribe?.();
+          if (event === 'PASSWORD_RECOVERY') {
+            navigate('/reset-password');
+            return;
           }
-        } else {
-          navigate('/download?from=web-login');
-        }
+          timeout = setTimeout(() => { if (active) void finish(s).catch(fail); }, 0);
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
       } catch (err: any) {
         setErrorMsg(err?.message || 'Authentication exchange failed.');
         setProcessing(false);
       }
     }
 
-    handleAuth();
+    void handleAuth();
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      unsubscribe?.();
+    };
   }, [navigate]);
 
   return (

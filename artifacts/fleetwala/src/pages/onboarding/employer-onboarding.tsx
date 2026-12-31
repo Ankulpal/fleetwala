@@ -11,9 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { LanguageSwitch, PilotChip, Wordmark } from '@/components/shell';
 import { ALL_CITIES } from '@/lib/locations';
 import { DELIVERY_CATEGORIES, EMPLOYER_BUSINESS_KINDS } from '@/lib/taxonomy';
-import { getSupabase, liveMode, useSession } from '@/lib/supabase';
+import { getSupabase, liveMode } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
-import { getLiveEmployerOrg, registerLiveEmployer } from '@/lib/repo';
+import { registerLiveEmployer, updateLiveEmployerProfile } from '@/lib/repo';
 import { cn } from '@/lib/utils';
 
 type EmployerType = 'company' | 'vendor_dsp' | 'recruitment_agency';
@@ -22,14 +22,9 @@ const STEP_LABELS = ['Recruiter', 'Business Details', 'Hiring Scope', 'Verificat
 
 export function EmployerOnboardingPage() {
   const [, navigate] = useLocation();
-  const { session, user } = useSession();
-  const { ready, roleStatus, refreshRole } = useAuth();
-
-  useEffect(() => {
-    if (liveMode && ready && session && !roleStatus.isAdmin && !roleStatus.employerOrg && !roleStatus.phoneVerified) {
-      navigate(`/verify-mobile?next=${encodeURIComponent('/onboarding/employer')}`);
-    }
-  }, [ready, session, roleStatus.isAdmin, roleStatus.employerOrg, roleStatus.phoneVerified, navigate]);
+  const { user, roleStatus, refreshRole } = useAuth();
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [checkRegistration, setCheckRegistration] = useState(false);
 
   const [step, setStep] = useState(1);
   const [contactName, setContactName] = useState(user?.user_metadata?.full_name || '');
@@ -39,11 +34,10 @@ export function EmployerOnboardingPage() {
   const [employerType, setEmployerType] = useState<EmployerType>('company');
   const [city, setCity] = useState('Delhi NCR');
   const [address, setAddress] = useState('');
-  const [gstNumber, setGstNumber] = useState('');
   const [website, setWebsite] = useState('');
   const [primaryCats, setPrimaryCats] = useState<string[]>(['ecommerce_delivery', 'quick_commerce']);
   const [hiringVolume, setHiringVolume] = useState('5–15 riders / month');
-  const [pledgeAccepted, setPledgeAccepted] = useState(true);
+  const [pledgeAccepted, setPledgeAccepted] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -52,14 +46,11 @@ export function EmployerOnboardingPage() {
     if (user?.user_metadata?.full_name && !contactName) {
       setContactName(String(user.user_metadata.full_name));
     }
-    if (session) {
-      getLiveEmployerOrg().then((org) => {
-        if (org) {
-          navigate('/employer');
-        }
-      });
-    }
-  }, [session?.user?.id]);
+  }, [user?.user_metadata?.full_name]);
+
+  useEffect(() => {
+    if (roleStatus.employerOrg && !busy && !createdId) navigate('/employer', { replace: true });
+  }, [roleStatus.employerOrg, busy, createdId, navigate]);
 
   const toggleCat = (code: string) => {
     setPrimaryCats((prev) =>
@@ -82,21 +73,61 @@ export function EmployerOnboardingPage() {
       return;
     }
 
+    if (checkRegistration) {
+      window.location.reload();
+      return;
+    }
+    if (busy || (!createdId && roleStatus.employerOrg) || (liveMode && !roleStatus.phoneVerified && !roleStatus.isAdmin)) return;
     setBusy(true);
     try {
-      const res = await registerLiveEmployer(legalName.trim(), employerType);
-      if (!res.ok) {
-        setErrorMsg(res.error || 'Failed to register organization. Please try again.');
-        setBusy(false);
+      // Save contact preferences before registration so USER_UPDATED cannot interrupt a profile save.
+      const client = getSupabase();
+      if (!client) throw new Error('Client unavailable');
+      const { error } = await client.auth.updateUser({ data: {
+        full_name: contactName.trim(),
+        recruiter_designation: contactRole.trim(),
+        hiring_categories: primaryCats,
+        hiring_volume: hiringVolume,
+      } });
+      if (error) {
+        setErrorMsg('Could not save recruiter details. Please try again.');
         return;
       }
-      if (contactName.trim().length >= 2) {
-        await getSupabase()?.auth.updateUser({ data: { full_name: contactName.trim() } }).catch(() => undefined);
+
+      let employerId = createdId;
+      if (!employerId) {
+        setCheckRegistration(true);
+        const res = await registerLiveEmployer(legalName.trim(), employerType);
+        if (!res.ok || !res.data?.employerId) {
+          setErrorMsg(res.error || 'Could not confirm registration. Reload to check your company before trying again.');
+          return;
+        }
+        setCheckRegistration(false);
+        employerId = res.data.employerId;
+        setCreatedId(employerId);
       }
-      await refreshRole();
-      navigate('/employer');
+      const saved = await updateLiveEmployerProfile({
+        employerId,
+        legalName: legalName.trim(),
+        displayName: legalName.trim(),
+        businessKind,
+        city,
+        addressLine: address.trim(),
+        website: website.trim() || undefined,
+      });
+      if (!saved.ok) {
+        setErrorMsg('Company registered. Retry to finish saving the profile, or open Company profile after signing in.');
+        return;
+      }
+      const fresh = await refreshRole();
+      if (fresh.employerOrg?.id !== employerId) {
+        setCheckRegistration(true);
+        setErrorMsg('Company saved. Check your connection and reload to refresh membership.');
+        return;
+      }
+      navigate('/employer', { replace: true });
     } catch {
-      setErrorMsg('Network error registering workspace. Please try again.');
+      setErrorMsg('Connection interrupted. Reload to check your company before trying again.');
     } finally {
       setBusy(false);
     }
@@ -125,10 +156,10 @@ export function EmployerOnboardingPage() {
               <span className="text-xs text-muted-foreground">Employer Workspace Onboarding</span>
             </div>
             <h1 className="mt-3 text-2xl md:text-3xl font-extrabold tracking-tight" data-testid="heading-employer-onboarding">
-              Set up your employer workspace
+              Register your company
             </h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              Verify your delivery organization, configure your hiring scope, and publish jobs safely.
+              Add your company details to start hiring. New companies are reviewed before jobs go live.
             </p>
 
             <div className="mt-4 grid grid-cols-5 gap-1.5">
@@ -136,6 +167,7 @@ export function EmployerOnboardingPage() {
                 <button
                   key={lbl}
                   type="button"
+                  disabled={busy || !!createdId}
                   onClick={() => idx + 1 < step && setStep(idx + 1)}
                   title={lbl}
                   className={cn(
@@ -263,17 +295,6 @@ export function EmployerOnboardingPage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label htmlFor="employer-gst" className="text-xs font-medium">GSTIN (Optional)</Label>
-                      <Input
-                        id="employer-gst"
-                        value={gstNumber}
-                        onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
-                        maxLength={15}
-                        placeholder="15-char GSTIN if registered"
-                        className="h-10 font-mono text-xs"
-                      />
-                    </div>
                   </div>
 
                   <div className="space-y-1.5">
@@ -290,7 +311,7 @@ export function EmployerOnboardingPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="employer-website" className="text-xs font-medium">Company Website (Optional)</Label>
+                    <Label htmlFor="employer-website" className="text-xs font-medium">Company website (optional)</Label>
                     <Input
                       id="employer-website"
                       type="url"
@@ -353,7 +374,7 @@ export function EmployerOnboardingPage() {
                       Employer Verification &amp; Delivery-Only Compliance
                     </div>
                     <p className="text-muted-foreground leading-relaxed">
-                      New organizations enter <strong>Pending Verification</strong>. You can create job drafts and organize templates right away; jobs publish live once your account passes verification and moderation checks.
+                      New organizations enter <strong>Pending Verification</strong>. Jobs go live after company verification and job review.
                     </p>
                   </div>
 
@@ -393,7 +414,7 @@ export function EmployerOnboardingPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={step === 1 || busy}
+                  disabled={step === 1 || busy || !!createdId}
                   onClick={() => setStep((s) => Math.max(1, s - 1))}
                   className="text-xs"
                 >
@@ -419,7 +440,7 @@ export function EmployerOnboardingPage() {
                     ) : (
                       <>
                         <Check className="mr-1.5 h-4 w-4" />
-                        Complete Setup &amp; Open Workspace
+                        {checkRegistration ? 'Reload and check company' : createdId ? 'Retry saving details' : 'Register company'}
                       </>
                     )}
                   </Button>

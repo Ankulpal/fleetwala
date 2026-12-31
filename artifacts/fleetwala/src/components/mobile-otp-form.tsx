@@ -126,11 +126,12 @@ export function MobileOtpForm({
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              maxLength={10}
+              maxLength={20}
               value={cleanDigits}
               onChange={(e) => {
                 onError?.(null);
-                setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, 10));
+                const digits = e.target.value.replace(/\D/g, '');
+                setPhoneDigits(digits.replace(/^(?:91|0)(?=[6-9]\d{9}$)/, '').slice(0, 10));
               }}
               placeholder={t('mobilePlaceholder')}
               disabled={busy || disabled || !supabaseConfigured}
@@ -138,6 +139,9 @@ export function MobileOtpForm({
               data-testid="input-mobile-number"
             />
           </div>
+          {cleanDigits && !isPhoneValid && (
+            <p className="text-xs text-muted-foreground" role="status">{t('otpInvalidMobile')}</p>
+          )}
         </div>
 
         <Button
